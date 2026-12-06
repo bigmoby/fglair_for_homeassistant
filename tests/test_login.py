@@ -3,12 +3,13 @@
 import asyncio
 from collections.abc import Iterator
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_REGION, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from pyfujitsugeneral.client import FGLairApiClient
 from pyfujitsugeneral.exceptions import FGLairGeneralException
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -69,10 +70,15 @@ def _client(token: str | None = None) -> SimpleNamespace:
     return client
 
 
+def _guard(client: SimpleNamespace, account: str) -> None:
+    """Install the login guard on a fake client."""
+    _install_login_guard(cast("FGLairApiClient", client), account)
+
+
 async def test_fresh_login_is_reused(clock: _Clock) -> None:
     """A login younger than the reuse time is shared instead of logging in again."""
     client = _client()
-    _install_login_guard(client, "acc")
+    _guard(client, "acc")
 
     assert await client.async_authenticate() == "fresh-token"
     clock.now += _LOGIN_REUSE - 1
@@ -88,7 +94,7 @@ async def test_fresh_login_is_reused(clock: _Clock) -> None:
 async def test_stored_token_of_new_client_is_not_trusted(clock: _Clock) -> None:
     """A token read from the token file is verified by a real login first."""
     client = _client(token="stored-token")
-    _install_login_guard(client, "acc")
+    _guard(client, "acc")
     assert await client.async_authenticate() == "fresh-token"
     assert client.login.await_count == 1
 
@@ -99,7 +105,7 @@ async def test_backoff_after_failed_login(
     """After a failed login no login is attempted for a growing waiting time."""
     client = _client()
     client.login.side_effect = FGLairGeneralException
-    _install_login_guard(client, "acc")
+    _guard(client, "acc")
 
     with pytest.raises(FGLairGeneralException):
         await client.async_authenticate()
@@ -135,7 +141,7 @@ async def test_success_after_failure_resets_backoff(
     client = _client()
     original = client.login.side_effect
     client.login.side_effect = FGLairGeneralException
-    _install_login_guard(client, "acc")
+    _guard(client, "acc")
     with pytest.raises(FGLairGeneralException):
         await client.async_authenticate()
 
@@ -151,19 +157,19 @@ async def test_backoff_survives_a_new_client(clock: _Clock) -> None:
     """The waiting time is kept per account across reloads/retries."""
     first = _client()
     first.login.side_effect = FGLairGeneralException
-    _install_login_guard(first, "acc")
+    _guard(first, "acc")
     with pytest.raises(FGLairGeneralException):
         await first.async_authenticate()
 
     second = _client()
-    _install_login_guard(second, "acc")
+    _guard(second, "acc")
     with pytest.raises(FGLairGeneralException):
         await second.async_authenticate()
     second.login.assert_not_awaited()
 
     # other accounts are not affected
     other = _client()
-    _install_login_guard(other, "other")
+    _guard(other, "other")
     assert await other.async_authenticate() == "fresh-token"
 
 
@@ -180,7 +186,7 @@ async def test_only_one_login_at_a_time(clock: _Clock) -> None:
         return "fresh-token"
 
     client.login.side_effect = slow_login
-    _install_login_guard(client, "acc")
+    _guard(client, "acc")
 
     tasks = [asyncio.ensure_future(client.async_authenticate()) for _ in range(3)]
     await asyncio.sleep(0)

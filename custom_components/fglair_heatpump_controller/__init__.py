@@ -53,7 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         async with asyncio.timeout(DEFAULT_TIMEOUT):
             devices = await client.async_get_devices_dsn()
-    except Exception as exception:
+    except (FGLairGeneralException, TimeoutError) as exception:
         raise ConfigEntryNotReady(
             f"FGLair cloud not reachable or login failed ({exception})"
         ) from exception

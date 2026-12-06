@@ -572,9 +572,10 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             # Timeout or cloud/login error: one line instead of a traceback - it is
             # retried with the next poll.
             _LOGGER.warning(
-                "Failed to request a refresh for device %s: %s",
+                "Failed to request a refresh for device %s: %s: %s",
                 self._name,
                 type(ex).__name__,
+                ex,
             )
 
         self._target_temperature = await self.async_target_temperature()
