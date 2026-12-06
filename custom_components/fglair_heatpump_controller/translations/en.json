@@ -21,5 +21,26 @@
     "abort": {
       "already_configured": "FGLair integration already configured for this email. Access token has been refreshed."
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "cloud_connection": {
+        "name": "Cloud connection"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Indoor temperature"
+      },
+      "outdoor_temperature": {
+        "name": "Outdoor temperature"
+      },
+      "error_code": {
+        "name": "Error code"
+      },
+      "op_status": {
+        "name": "Operation status"
+      }
+    }
   }
 }

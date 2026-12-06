@@ -41,6 +41,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import entity_registry as er
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 import probatio
@@ -61,6 +62,7 @@ from .const import (
     VERTICAL,
 )
 from .coordinator import FglairDataUpdateCoordinator, device_is_available
+from .entity import unit_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1023,6 +1025,11 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         all units were unavailable, while a unit that really went silent never was.
         """
         return device_is_available(self._last_poll, self._last_contact)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return the device of the unit, shared with its sensors."""
+        return unit_device_info(self._fujitsu_device, self._dsn)
 
     @property
     def unique_id(self) -> str:

@@ -1,0 +1,46 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Verbinden met FGLair",
+        "description": "Verbinden met je FGLair-account.",
+        "data": {
+          "username": "E-mail",
+          "password": "Wachtwoord",
+          "region": "Regio",
+          "tokenpath": "Tokenpad",
+          "temperature_offset": "Temperatuurcorrectie"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
+      "unknown": "[%key:common::config_flow::error::unknown%]"
+    },
+    "abort": {
+      "already_configured": "FGLair is voor dit e-mailadres al ingesteld. Het toegangstoken is vernieuwd."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "cloud_connection": {
+        "name": "Cloudverbinding"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Binnentemperatuur"
+      },
+      "outdoor_temperature": {
+        "name": "Buitentemperatuur"
+      },
+      "error_code": {
+        "name": "Foutcode"
+      },
+      "op_status": {
+        "name": "Bedrijfsstatus"
+      }
+    }
+  }
+}
