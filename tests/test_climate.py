@@ -46,10 +46,17 @@ from custom_components.fglair_heatpump_controller.const import (
 )
 
 
+def _mock_coordinator() -> MagicMock:
+    """Return a coordinator mock whose refresh can be awaited."""
+    coordinator = MagicMock()
+    coordinator.async_request_refresh = AsyncMock()
+    return coordinator
+
+
 def test_climate_entity() -> None:
     """Test that climate entity can be instantiated."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -75,7 +82,7 @@ def test_climate_constants() -> None:
 def test_climate_unique_id_uses_stable_dsn() -> None:
     """Test that climate unique ID is based on the stable DSN."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -97,7 +104,12 @@ def test_climate_unique_id_uses_stable_dsn() -> None:
 def test_climate_name() -> None:
     """Test climate entity name."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.units = {
+        "test-dsn": SplitAC(
+            "test-dsn", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+        )
+    }
 
     with patch(
         "pyfujitsugeneral.splitAC.SplitAC.get_device_name"
@@ -122,9 +134,9 @@ def test_climate_name() -> None:
 
 
 def test_climate_should_poll() -> None:
-    """Test climate entity should_poll property."""
+    """The climate entity does not poll: the coordinator does."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -136,13 +148,13 @@ def test_climate_should_poll() -> None:
         coordinator=mock_coordinator,
     )
 
-    assert climate.should_poll is True
+    assert climate.should_poll is False
 
 
 def test_climate_hvac_modes() -> None:
     """Test climate entity HVAC modes."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -162,7 +174,7 @@ def test_climate_hvac_modes() -> None:
 def test_climate_fan_modes() -> None:
     """Test climate entity fan modes."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -182,7 +194,7 @@ def test_climate_fan_modes() -> None:
 def test_climate_swing_modes() -> None:
     """Test climate entity swing modes."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     # Mock the swing mode responses
     mock_client.get_af_vertical_num_dir.return_value = {"value": 3}
@@ -206,7 +218,7 @@ def test_climate_swing_modes() -> None:
 def test_climate_preset_modes() -> None:
     """Test climate entity preset modes."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -226,7 +238,7 @@ def test_climate_preset_modes() -> None:
 def test_climate_temperature_unit() -> None:
     """Test climate entity temperature unit."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -244,7 +256,7 @@ def test_climate_temperature_unit() -> None:
 def test_climate_min_temp() -> None:
     """Test climate entity minimum temperature."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -265,7 +277,7 @@ def test_climate_min_temp() -> None:
 def test_climate_max_temp() -> None:
     """Test climate entity maximum temperature."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -286,7 +298,7 @@ def test_climate_max_temp() -> None:
 def test_climate_target_temperature_step() -> None:
     """Test climate entity target temperature step."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -306,7 +318,8 @@ def test_climate_target_temperature_step() -> None:
 async def test_handle_coordinator_update() -> None:
     """Test _handle_coordinator_update callback."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.data = {}
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -338,7 +351,8 @@ async def test_handle_coordinator_update() -> None:
 async def test_async_added_to_hass() -> None:
     """Test async_added_to_hass method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.data = {}
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -369,16 +383,16 @@ async def test_async_added_to_hass() -> None:
         # Test the method
         await climate.async_added_to_hass()
 
-        # Verify super methods were called
+        # Only the cached state is updated: Home Assistant writes the state
         mock_super_added.assert_called_once()
-        mock_super_handle.assert_called_once()
+        mock_super_handle.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_async_set_hvac_mode_invalid_mode() -> None:
     """Test async_set_hvac_mode with invalid HVAC mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -404,7 +418,7 @@ async def test_async_set_hvac_mode_invalid_mode() -> None:
 async def test_hvac_action_when_off() -> None:
     """Test hvac_action when device is off."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -433,7 +447,7 @@ async def test_hvac_action_when_off() -> None:
 async def test_hvac_action_defrost_mode() -> None:
     """Test hvac_action for Defrost mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -498,7 +512,7 @@ def test_hvac_action_normal_status(
 async def test_swing_mode_exception_handling() -> None:
     """Test swing mode exception handling."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -529,7 +543,7 @@ async def test_swing_mode_exception_handling() -> None:
 async def test_swing_modes_vertical_mode() -> None:
     """Test swing modes for Vertical mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -565,7 +579,7 @@ async def test_swing_modes_vertical_mode() -> None:
 async def test_swing_modes_horizontal_mode() -> None:
     """Test swing modes for Horizontal mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -600,7 +614,7 @@ async def test_swing_modes_horizontal_mode() -> None:
 async def test_swing_modes_empty_list() -> None:
     """Test swing modes when pos_list is empty."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -631,7 +645,7 @@ async def test_swing_modes_empty_list() -> None:
 async def test_async_set_swing_mode_vertical_horizontal() -> None:
     """Test async_set_swing_mode for VERTICAL and HORIZONTAL."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -665,7 +679,7 @@ async def test_async_set_swing_mode_vertical_horizontal() -> None:
 async def test_async_set_swing_mode_specific_positions() -> None:
     """Test async_set_swing_mode for specific positions."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -701,7 +715,7 @@ async def test_async_set_swing_mode_specific_positions() -> None:
 async def test_current_preset_mode_eco() -> None:
     """Test preset_mode for eco mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -741,7 +755,7 @@ async def test_current_preset_mode_eco() -> None:
 async def test_current_preset_mode_boost() -> None:
     """Test preset_mode for boost mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -781,7 +795,7 @@ async def test_current_preset_mode_boost() -> None:
 async def test_current_preset_mode_away() -> None:
     """Test preset_mode for away mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -821,7 +835,7 @@ async def test_current_preset_mode_away() -> None:
 async def test_hvac_action_return_none() -> None:
     """Test hvac_action returns None for unknown op_status_desc."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -853,7 +867,7 @@ async def test_hvac_action_return_none() -> None:
 async def test_swing_mode_vertical_only() -> None:
     """Test swing mode when only vertical swing is active."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -890,7 +904,7 @@ async def test_swing_mode_vertical_only() -> None:
 async def test_swing_mode_vertical_position() -> None:
     """Test swing mode when vertical position is set."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -927,7 +941,7 @@ async def test_swing_mode_vertical_position() -> None:
 async def test_swing_modes_both_mode() -> None:
     """Test swing modes for Both mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -965,7 +979,7 @@ async def test_swing_modes_both_mode() -> None:
 async def test_preset_mode_return_none() -> None:
     """Test preset_mode returns PRESET_NONE when no modes are active."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1002,7 +1016,7 @@ async def test_preset_mode_return_none() -> None:
 async def test_swing_mode_both_active() -> None:
     """Test swing mode when both vertical and horizontal swing are active."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1039,7 +1053,7 @@ async def test_swing_mode_both_active() -> None:
 async def test_preset_mode_min_heat_active() -> None:
     """Test preset_mode returns PRESET_AWAY when min_heat is active."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1079,7 +1093,7 @@ async def test_preset_mode_min_heat_active() -> None:
 async def test_preset_mode_final_return_none() -> None:
     """Test preset_mode returns PRESET_NONE at the final return statement."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1118,7 +1132,7 @@ async def test_preset_mode_final_return_none() -> None:
 def test_climate_initialization_with_all_parameters() -> None:
     """Test climate initialization with all parameters."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1140,7 +1154,7 @@ def test_climate_initialization_with_all_parameters() -> None:
 def test_climate_initialization_with_minimal_parameters() -> None:
     """Test climate initialization with minimal parameters."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1162,7 +1176,7 @@ def test_climate_initialization_with_minimal_parameters() -> None:
 def test_climate_unique_id_format() -> None:
     """Test climate unique ID format."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1183,7 +1197,12 @@ def test_climate_unique_id_format() -> None:
 def test_climate_name_with_mock_device_name() -> None:
     """Test climate name with mocked device name."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.units = {
+        "test-dsn-name": SplitAC(
+            "test-dsn-name", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+        )
+    }
 
     with patch(
         "pyfujitsugeneral.splitAC.SplitAC.get_device_name"
@@ -1209,7 +1228,7 @@ def test_climate_name_with_mock_device_name() -> None:
 def test_climate_temperature_properties() -> None:
     """Test climate temperature properties."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1237,7 +1256,7 @@ def test_climate_temperature_properties() -> None:
 def test_climate_mode_properties() -> None:
     """Test climate mode properties."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1268,7 +1287,7 @@ def test_climate_mode_properties() -> None:
 def test_climate_swing_modes_with_mock() -> None:
     """Test climate swing modes with mocked responses."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     # Mock the swing mode responses
     mock_client.get_af_vertical_num_dir.return_value = {"value": 5}
@@ -1292,7 +1311,7 @@ def test_climate_swing_modes_with_mock() -> None:
 def test_climate_supported_features() -> None:
     """Test climate supported features."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1312,7 +1331,7 @@ def test_climate_supported_features() -> None:
 def test_climate_device_info() -> None:
     """Test climate device info."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1332,7 +1351,7 @@ def test_climate_device_info() -> None:
 def test_climate_entity_registry_enabled_default() -> None:
     """Test that climate entity registry is enabled by default."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1350,7 +1369,7 @@ def test_climate_entity_registry_enabled_default() -> None:
 def test_climate_methods_exist() -> None:
     """Test that climate methods exist and are callable."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1377,159 +1396,6 @@ def test_climate_methods_exist() -> None:
     for method_name in async_methods:
         assert hasattr(climate, method_name)
         assert callable(getattr(climate, method_name))
-
-
-@pytest.mark.asyncio
-async def test_async_target_temperature_api_failure() -> None:
-    """Test async_target_temperature with API failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock API failure
-    climate._fujitsu_device.async_get_adjust_temperature_degree = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-
-    result = await climate.async_target_temperature()
-    assert result is None
-
-
-@pytest.mark.asyncio
-async def test_async_update_api_failure() -> None:
-    """Test async_update with API failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock API failure for update_properties
-    climate._fujitsu_device.async_update_properties = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-
-    # Should return early without raising exception
-    await climate.async_update()
-
-
-@pytest.mark.asyncio
-async def test_async_update_current_temperature_failure() -> None:
-    """Test async_update with current temperature API failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock successful update_properties
-    climate._fujitsu_device.async_update_properties = AsyncMock(return_value={})
-
-    # Mock failure for current temperature
-    climate._fujitsu_device.async_get_display_temperature_degree = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-
-    # Mock other required methods to prevent KeyError
-    climate._fujitsu_device.get_fan_speed = MagicMock(return_value={"value": 1})
-    climate._fujitsu_device.get_operation_mode = MagicMock(
-        return_value={"value": "heat"}
-    )
-    climate._fujitsu_device.get_refresh = MagicMock(
-        return_value={"data_updated_at": "2023-01-01"}
-    )
-    # Mock the refresh method using patch to avoid method assignment error
-    with patch.object(
-        climate, "_async_refresh_display_temperature_request", new_callable=AsyncMock
-    ):
-        # Should continue without raising exception
-        await climate.async_update()
-
-
-@pytest.mark.asyncio
-async def test_async_update_refresh_temperature_failure() -> None:
-    """Test async_update with refresh temperature failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock successful update_properties and current temperature
-    climate._fujitsu_device.async_update_properties = AsyncMock(return_value={})
-    climate._fujitsu_device.async_get_display_temperature_degree = AsyncMock(
-        return_value=20.0
-    )
-
-    # Mock other required methods to prevent KeyError
-    climate._fujitsu_device.get_fan_speed = MagicMock(return_value={"value": 1})
-    climate._fujitsu_device.get_operation_mode = MagicMock(
-        return_value={"value": "heat"}
-    )
-
-    # Mock failure for refresh temperature
-    climate._fujitsu_device.get_refresh = MagicMock(
-        return_value={"data_updated_at": "2023-01-01"}
-    )
-
-    # Mock the method using patch to avoid method assignment error
-    with patch.object(
-        climate,
-        "_async_refresh_display_temperature_request",
-        side_effect=HomeAssistantError("Refresh Error"),
-    ):
-        # Should continue without raising exception
-        await climate.async_update()
 
 
 @pytest.mark.asyncio
@@ -1590,7 +1456,7 @@ async def test_async_retry_api_call_unexpected_error() -> None:
 def test_name_property() -> None:
     """Test name property returns expected value."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1614,7 +1480,7 @@ def test_name_property() -> None:
 def test_is_aux_heat_on_property_true() -> None:
     """Test is_aux_heat_on property when true."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1638,7 +1504,7 @@ def test_is_aux_heat_on_property_true() -> None:
 def test_is_aux_heat_on_property_false() -> None:
     """Test is_aux_heat_on property when false."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1660,7 +1526,7 @@ def test_is_aux_heat_on_property_false() -> None:
 def test_is_aux_heat_on_property_no_value() -> None:
     """Test is_aux_heat_on property when no value attribute."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1682,7 +1548,7 @@ def test_is_aux_heat_on_property_no_value() -> None:
 def test_current_temperature_property() -> None:
     """Test current_temperature property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1704,7 +1570,7 @@ def test_current_temperature_property() -> None:
 def test_current_temperature_property_none() -> None:
     """Test current_temperature property when None."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1727,7 +1593,7 @@ def test_current_temperature_property_none() -> None:
 async def test_async_set_temperature() -> None:
     """Test async_set_temperature method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1754,7 +1620,7 @@ async def test_async_set_temperature() -> None:
 async def test_async_set_temperature_none() -> None:
     """Test async_set_temperature with None temperature."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1781,7 +1647,7 @@ async def test_async_set_temperature_none() -> None:
 async def test_async_set_hvac_mode_heat() -> None:
     """Test async_set_hvac_mode for heat mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1806,7 +1672,7 @@ async def test_async_set_hvac_mode_heat() -> None:
 async def test_async_set_hvac_mode_cool() -> None:
     """Test async_set_hvac_mode for cool mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1831,7 +1697,7 @@ async def test_async_set_hvac_mode_cool() -> None:
 async def test_async_set_hvac_mode_off() -> None:
     """Test async_set_hvac_mode for off mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1856,7 +1722,7 @@ async def test_async_set_hvac_mode_off() -> None:
 async def test_async_turn_on() -> None:
     """Test async_turn_on method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1881,7 +1747,7 @@ async def test_async_turn_on() -> None:
 async def test_async_turn_off() -> None:
     """Test async_turn_off method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1906,7 +1772,7 @@ async def test_async_turn_off() -> None:
 async def test_async_set_fan_mode_high() -> None:
     """Test async_set_fan_mode for high speed."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1931,7 +1797,7 @@ async def test_async_set_fan_mode_high() -> None:
 async def test_async_set_fan_mode_auto() -> None:
     """Test async_set_fan_mode for auto speed."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1956,7 +1822,7 @@ async def test_async_set_fan_mode_auto() -> None:
 async def test_async_set_swing_mode_both() -> None:
     """Test async_set_swing_mode for both directions."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -1983,7 +1849,8 @@ async def test_async_set_swing_mode_both() -> None:
 async def test_async_set_preset_mode_eco() -> None:
     """Test async_set_preset_mode for eco mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2045,13 +1912,16 @@ async def test_async_set_preset_mode_eco() -> None:
 
     # Verify that the preset mode was set
     climate._fujitsu_device.async_economy_mode_on.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_async_set_preset_mode_boost() -> None:
     """Test async_set_preset_mode for boost mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2113,13 +1983,16 @@ async def test_async_set_preset_mode_boost() -> None:
 
     # Verify that the preset mode was set
     climate._fujitsu_device.async_powerful_mode_on.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_async_set_preset_mode_away() -> None:
     """Test async_set_preset_mode for away mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2181,13 +2054,16 @@ async def test_async_set_preset_mode_away() -> None:
 
     # Verify that the preset mode was set
     climate._fujitsu_device.async_min_heat_mode_on.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_async_set_preset_mode_none() -> None:
     """Test async_set_preset_mode for none mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2252,12 +2128,14 @@ async def test_async_set_preset_mode_none() -> None:
     climate._fujitsu_device.async_economy_mode_off.assert_called_once()
     climate._fujitsu_device.async_powerful_mode_off.assert_called_once()
     climate._fujitsu_device.async_min_heat_mode_off.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 def test_get_supported_presets_economy_mode() -> None:
     """Test get_supported_presets with economy mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2285,7 +2163,7 @@ def test_get_supported_presets_economy_mode() -> None:
 def test_get_supported_presets_powerful_mode() -> None:
     """Test get_supported_presets with powerful mode."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2313,7 +2191,7 @@ def test_get_supported_presets_powerful_mode() -> None:
 def test_get_supported_presets_min_heat() -> None:
     """Test get_supported_presets with min heat."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2341,7 +2219,7 @@ def test_get_supported_presets_min_heat() -> None:
 def test_get_supported_presets_multiple() -> None:
     """Test get_supported_presets with multiple modes."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2376,7 +2254,7 @@ def test_get_supported_presets_multiple() -> None:
 def test_get_supported_presets_none() -> None:
     """Test get_supported_presets with no properties."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2399,7 +2277,7 @@ def test_get_supported_presets_none() -> None:
 def test_climate_initialization_with_none_values() -> None:
     """Test climate initialization with None values."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     # Test with empty strings instead of None to avoid type errors
     climate = FujitsuClimate(
@@ -2420,7 +2298,7 @@ def test_climate_initialization_with_none_values() -> None:
 def test_climate_initialization_with_empty_strings() -> None:
     """Test climate initialization with empty strings."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2440,7 +2318,7 @@ def test_climate_initialization_with_empty_strings() -> None:
 def test_climate_initialization_with_special_characters() -> None:
     """Test climate initialization with special characters."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2461,7 +2339,7 @@ def test_climate_initialization_with_special_characters() -> None:
 def test_climate_initialization_with_negative_temperature_offset() -> None:
     """Test climate initialization with negative temperature offset."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2480,7 +2358,7 @@ def test_climate_initialization_with_negative_temperature_offset() -> None:
 def test_climate_initialization_with_large_temperature_offset() -> None:
     """Test climate initialization with large temperature offset."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2499,7 +2377,7 @@ def test_climate_initialization_with_large_temperature_offset() -> None:
 def test_climate_initialization_with_zero_temperature_offset() -> None:
     """Test climate initialization with zero temperature offset."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2518,7 +2396,7 @@ def test_climate_initialization_with_zero_temperature_offset() -> None:
 def test_climate_initialization_with_different_regions() -> None:
     """Test climate initialization with different regions."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     regions = ["eu", "us", "asia", "au", "jp"]
 
@@ -2540,7 +2418,7 @@ def test_climate_initialization_with_different_regions() -> None:
 def test_climate_initialization_with_long_dsn() -> None:
     """Test climate initialization with long DSN."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     long_dsn = "a" * 100  # Very long DSN
 
@@ -2562,7 +2440,7 @@ def test_climate_initialization_with_long_dsn() -> None:
 def test_climate_set_temperature() -> None:
     """Test climate entity set_temperature method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2587,7 +2465,7 @@ def test_climate_set_temperature() -> None:
 def test_climate_set_hvac_mode() -> None:
     """Test climate entity set_hvac_mode method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2612,7 +2490,7 @@ def test_climate_set_hvac_mode() -> None:
 def test_climate_set_fan_mode() -> None:
     """Test climate entity set_fan_mode method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2631,7 +2509,7 @@ def test_climate_set_fan_mode() -> None:
 def test_climate_set_swing_mode() -> None:
     """Test climate entity set_swing_mode method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2650,7 +2528,7 @@ def test_climate_set_swing_mode() -> None:
 def test_climate_set_preset_mode() -> None:
     """Test climate entity set_preset_mode method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2669,7 +2547,7 @@ def test_climate_set_preset_mode() -> None:
 def test_climate_turn_on() -> None:
     """Test climate entity turn_on method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2688,7 +2566,7 @@ def test_climate_turn_on() -> None:
 def test_climate_turn_off() -> None:
     """Test climate entity turn_off method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2707,7 +2585,7 @@ def test_climate_turn_off() -> None:
 def test_climate_update() -> None:
     """Test climate entity update method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2726,7 +2604,7 @@ def test_climate_update() -> None:
 def test_climate_entity_registry() -> None:
     """Test climate entity registry properties."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2751,7 +2629,7 @@ def test_climate_entity_registry() -> None:
 def test_climate_current_temperature() -> None:
     """Test climate entity current temperature property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2769,7 +2647,7 @@ def test_climate_current_temperature() -> None:
 def test_climate_target_temperature() -> None:
     """Test climate entity target temperature property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2787,7 +2665,7 @@ def test_climate_target_temperature() -> None:
 def test_climate_current_humidity() -> None:
     """Test climate entity current humidity property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2805,7 +2683,7 @@ def test_climate_current_humidity() -> None:
 def test_climate_target_humidity() -> None:
     """Test climate entity target humidity property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2823,7 +2701,7 @@ def test_climate_target_humidity() -> None:
 def test_climate_hvac_action() -> None:
     """Test climate entity HVAC action property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     with (
         patch(
@@ -2856,7 +2734,12 @@ def test_climate_hvac_action() -> None:
 def test_climate_current_fan_mode() -> None:
     """Test climate entity current fan mode property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    mock_coordinator.units = {
+        "test-dsn": SplitAC(
+            "test-dsn", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+        )
+    }
 
     with patch("pyfujitsugeneral.splitAC.SplitAC.get_fan_speed") as mock_get_fan_speed:
         # Mock fan speed response
@@ -2882,7 +2765,7 @@ def test_climate_current_fan_mode() -> None:
 def test_climate_current_swing_mode() -> None:
     """Test climate entity current swing mode property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     # Mock swing mode responses
     mock_client.get_af_vertical_num_dir.return_value = {"value": 3}
@@ -2908,7 +2791,7 @@ def test_climate_current_swing_mode() -> None:
 def test_climate_current_preset_mode() -> None:
     """Test climate entity current preset mode property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     with patch(
         "pyfujitsugeneral.splitAC.SplitAC.get_properties"
@@ -2949,7 +2832,7 @@ async def test_async_setup_entry_success() -> None:
     mock_async_add_entities = MagicMock()
 
     mock_api_client = AsyncMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_coordinator.client = mock_api_client
     mock_coordinator.devices = ["device1", "device2"]
     mock_hass.data = {DOMAIN: {mock_entry.entry_id: mock_coordinator}}
@@ -2990,7 +2873,7 @@ async def test_async_setup_entry_no_devices() -> None:
     mock_async_add_entities = MagicMock()
 
     mock_api_client = AsyncMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_coordinator.client = mock_api_client
     mock_coordinator.devices = []
     mock_hass.data = {DOMAIN: {mock_entry.entry_id: mock_coordinator}}
@@ -3009,7 +2892,7 @@ async def test_async_setup_entry_no_devices() -> None:
 def test_climate_basic_properties() -> None:
     """Test that climate entity has all required basic properties."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     with patch(
         "pyfujitsugeneral.splitAC.SplitAC.get_device_name"
@@ -3040,7 +2923,7 @@ def test_climate_basic_properties() -> None:
 def test_climate_mode_lists() -> None:
     """Test climate mode lists."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -3069,7 +2952,7 @@ def test_climate_mode_lists() -> None:
 def test_climate_device_info_exists() -> None:
     """Test climate device info exists."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -3089,7 +2972,7 @@ def test_climate_device_info_exists() -> None:
 def test_climate_swing_modes_exists() -> None:
     """Test climate swing modes exists."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -3109,7 +2992,7 @@ def test_climate_swing_modes_exists() -> None:
 def test_climate_async_methods_exist() -> None:
     """Test climate async methods exist."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -3142,7 +3025,7 @@ def test_climate_async_methods_exist() -> None:
 def test_swing_horizontal_mode_property() -> None:
     """Test swing_horizontal_mode property."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.get_swing_horizontal_value.return_value = True
@@ -3166,7 +3049,7 @@ def test_swing_horizontal_mode_property() -> None:
 def test_swing_horizontal_mode_property_none() -> None:
     """Test swing_horizontal_mode property when no horizontal swing."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.get_swing_horizontal_value.return_value = False
@@ -3192,7 +3075,7 @@ def test_swing_horizontal_mode_property_none() -> None:
 def test_swing_horizontal_mode_property_no_vane_horizontal() -> None:
     """Test swing_horizontal_mode when device doesn't have vane_horizontal method."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.get_swing_horizontal_value.return_value = False
@@ -3218,7 +3101,7 @@ def test_swing_horizontal_mode_property_no_vane_horizontal() -> None:
 def test_swing_horizontal_mode_property_fixed_position() -> None:
     """Test swing_horizontal_mode when swing is off but device has fixed position."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.get_swing_horizontal_value.return_value = False
@@ -3243,7 +3126,7 @@ def test_swing_horizontal_mode_property_fixed_position() -> None:
 def test_swing_horizontal_mode_property_not_supported() -> None:
     """Test swing_horizontal_mode when device doesn't support horizontal swing."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = [
         "vertical"
@@ -3268,7 +3151,7 @@ def test_swing_horizontal_mode_property_not_supported() -> None:
 def test_swing_horizontal_mode_property_main_exception() -> None:
     """Test swing_horizontal_mode with main exception in get_swing_modes_supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.side_effect = Exception("Main API Error")
     mock_client.get_device.return_value = mock_device
@@ -3291,7 +3174,7 @@ def test_swing_horizontal_mode_property_main_exception() -> None:
 def test_swing_horizontal_mode_property_vane_horizontal_exception() -> None:
     """Test swing_horizontal_mode property when vane_horizontal raises exception."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.get_swing_horizontal_value.return_value = False
@@ -3317,7 +3200,7 @@ def test_swing_horizontal_mode_property_vane_horizontal_exception() -> None:
 async def test_async_set_swing_mode_invalid_vertical_position() -> None:
     """Test async_set_swing_mode with invalid vertical position."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_device_name.return_value = {"value": "Test Device"}
     mock_client.get_device.return_value = mock_device
@@ -3342,7 +3225,7 @@ async def test_async_set_swing_mode_invalid_vertical_position() -> None:
 async def test_async_set_swing_mode_invalid_horizontal_position() -> None:
     """Test async_set_swing_mode with invalid horizontal position."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_device_name.return_value = {"value": "Test Device"}
     mock_client.get_device.return_value = mock_device
@@ -3366,7 +3249,7 @@ async def test_async_set_swing_mode_invalid_horizontal_position() -> None:
 def test_swing_horizontal_modes_property_supported() -> None:
     """Test swing_horizontal_modes property when supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.vane_horizontal_positions.side_effect = Exception("No positions")
@@ -3390,7 +3273,7 @@ def test_swing_horizontal_modes_property_supported() -> None:
 def test_swing_horizontal_modes_property_with_positions() -> None:
     """Test swing_horizontal_modes property with specific positions."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.vane_horizontal_positions.return_value = [1, 2, 3]
@@ -3419,7 +3302,7 @@ def test_swing_horizontal_modes_property_with_positions() -> None:
 def test_swing_horizontal_modes_property_not_supported() -> None:
     """Test swing_horizontal_modes property when not supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["vertical"]
     mock_client.get_device.return_value = mock_device
@@ -3442,7 +3325,7 @@ def test_swing_horizontal_modes_property_not_supported() -> None:
 def test_swing_horizontal_modes_property_exception() -> None:
     """Test swing_horizontal_modes property with exception."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.side_effect = Exception("API Error")
     mock_client.get_device.return_value = mock_device
@@ -3466,7 +3349,7 @@ def test_swing_horizontal_modes_property_exception() -> None:
 async def test_async_set_swing_horizontal_mode_supported() -> None:
     """Test async_set_swing_horizontal_mode when supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.async_set_af_horizontal_swing = AsyncMock()
@@ -3491,7 +3374,7 @@ async def test_async_set_swing_horizontal_mode_supported() -> None:
 async def test_async_set_swing_horizontal_mode_position() -> None:
     """Test async_set_swing_horizontal_mode with specific position."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.async_set_vane_horizontal_position = AsyncMock()
@@ -3516,7 +3399,7 @@ async def test_async_set_swing_horizontal_mode_position() -> None:
 async def test_async_set_swing_horizontal_mode_invalid_value() -> None:
     """Test async_set_swing_horizontal_mode with invalid value raises error."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.async_set_af_horizontal_swing = AsyncMock()
@@ -3541,7 +3424,7 @@ async def test_async_set_swing_horizontal_mode_invalid_value() -> None:
 async def test_async_set_swing_horizontal_mode_not_supported() -> None:
     """Test async_set_swing_horizontal_mode when not supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["vertical"]
     mock_client.get_device.return_value = mock_device
@@ -3564,7 +3447,7 @@ async def test_async_set_swing_horizontal_mode_not_supported() -> None:
 async def test_async_set_swing_horizontal_mode_exception() -> None:
     """Test async_set_swing_horizontal_mode with exception."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_device.async_set_af_horizontal_swing = AsyncMock(
@@ -3590,7 +3473,7 @@ async def test_async_set_swing_horizontal_mode_exception() -> None:
 def test_supported_features_with_horizontal_swing() -> None:
     """Test supported_features includes horizontal swing when supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_client.get_device.return_value = mock_device
@@ -3613,7 +3496,7 @@ def test_supported_features_with_horizontal_swing() -> None:
 def test_supported_features_without_horizontal_swing() -> None:
     """Test supported_features excludes horizontal swing when not supported."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["vertical"]
     mock_client.get_device.return_value = mock_device
@@ -3637,7 +3520,7 @@ def test_supported_features_without_horizontal_swing() -> None:
 async def test_async_set_swing_mode_empty_vertical_position() -> None:
     """Test async_set_swing_mode with empty vertical position."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_client.get_device.return_value = mock_device
 
@@ -3660,7 +3543,7 @@ async def test_async_set_swing_mode_empty_vertical_position() -> None:
 async def test_async_set_swing_mode_empty_horizontal_position() -> None:
     """Test async_set_swing_mode with empty horizontal position."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_client.get_device.return_value = mock_device
 
@@ -3683,7 +3566,7 @@ async def test_async_set_swing_mode_empty_horizontal_position() -> None:
 async def test_async_set_swing_horizontal_mode_string_modes_list() -> None:
     """Test async_set_swing_horizontal_mode when modes_list is a string."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = "horizontal"
     mock_device.async_set_af_horizontal_swing = AsyncMock()
@@ -3708,7 +3591,7 @@ async def test_async_set_swing_horizontal_mode_string_modes_list() -> None:
 async def test_async_set_swing_horizontal_mode_invalid_position() -> None:
     """Test async_set_swing_horizontal_mode with invalid position string."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
     mock_client.get_device.return_value = mock_device
@@ -3731,7 +3614,7 @@ async def test_async_set_swing_horizontal_mode_invalid_position() -> None:
 def test_supported_features_with_string_modes_list() -> None:
     """Test supported_features when modes_list is a string."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = "horizontal"
     mock_client.get_device.return_value = mock_device
@@ -3754,7 +3637,7 @@ def test_supported_features_with_string_modes_list() -> None:
 def test_swing_horizontal_modes_with_string_modes_list() -> None:
     """Test swing_horizontal_modes when modes_list is a string."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = "horizontal"
     mock_device.vane_horizontal_positions.return_value = [1, 2, 3]
@@ -3786,7 +3669,7 @@ def test_swing_horizontal_modes_uses_real_splitac_api() -> None:
     exist, instead of silently accepting it like a plain MagicMock.
     """
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock(spec=SplitAC)
     mock_device.get_swing_modes_supported.return_value = "Horizontal"
     mock_device.vane_horizontal_positions.return_value = [1, 2]
@@ -3813,7 +3696,7 @@ def test_swing_horizontal_modes_uses_real_splitac_api() -> None:
 def test_supported_features_horizontal_swing_exception() -> None:
     """Test supported_features handles exception when checking horizontal swing."""
     mock_client = MagicMock()
-    mock_coordinator = MagicMock()
+    mock_coordinator = _mock_coordinator()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.side_effect = Exception("API Error")
     mock_client.get_device.return_value = mock_device
@@ -3831,6 +3714,65 @@ def test_supported_features_horizontal_swing_exception() -> None:
 
     features = climate.supported_features
     assert ClimateEntityFeature.SWING_HORIZONTAL_MODE not in features
+
+
+def _climate_with_spec_device(
+    swing_modes: str = "Both",
+) -> tuple[FujitsuClimate, MagicMock]:
+    """Return a climate entity whose unit accepts every command."""
+    mock_coordinator = _mock_coordinator()
+    climate = FujitsuClimate(
+        fglair_api_client=MagicMock(),
+        dsn="test-dsn",
+        region="eu",
+        tokenpath=DEFAULT_TOKEN_PATH,
+        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
+        hass=MagicMock(),
+        coordinator=mock_coordinator,
+    )
+    device = MagicMock(spec=SplitAC)
+    device.get_swing_modes_supported.return_value = swing_modes
+    climate._fujitsu_device = device
+    return climate, mock_coordinator
+
+
+@pytest.mark.parametrize(
+    ("command", "args", "swing_modes"),
+    [
+        ("async_set_temperature", {ATTR_TEMPERATURE: 22.0}, "Both"),
+        ("async_set_hvac_mode", {"hvac_mode": HVACMode.HEAT}, "Both"),
+        ("async_set_hvac_mode", {"hvac_mode": HVACMode.OFF}, "Both"),
+        ("async_turn_on", {}, "Both"),
+        ("async_turn_off", {}, "Both"),
+        ("async_set_fan_mode", {"fan_mode": FAN_AUTO}, "Both"),
+        ("async_set_swing_mode", {"swing_mode": SWING_BOTH}, "Both"),
+        (
+            "async_set_swing_horizontal_mode",
+            {"swing_horizontal_mode": SWING_HORIZONTAL},
+            "Horizontal",
+        ),
+    ],
+)
+async def test_command_requests_a_refresh(
+    command: str, args: dict[str, Any], swing_modes: str
+) -> None:
+    """After a command the coordinator polls again, to show the new state soon."""
+    climate, mock_coordinator = _climate_with_spec_device(swing_modes)
+
+    await getattr(climate, command)(**args)
+
+    mock_coordinator.async_request_refresh.assert_awaited_once()
+
+
+async def test_rejected_command_requests_no_refresh() -> None:
+    """Nothing was sent to the unit: no extra poll."""
+    climate, mock_coordinator = _climate_with_spec_device()
+
+    with pytest.raises(ServiceValidationError):
+        await climate.async_set_hvac_mode(cast(HVACMode, "not_a_mode"))
+    await climate.async_set_temperature()
+
+    mock_coordinator.async_request_refresh.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -3860,7 +3802,7 @@ def _climate_with_both_swings() -> FujitsuClimate:
         tokenpath=DEFAULT_TOKEN_PATH,
         temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
         hass=MagicMock(),
-        coordinator=MagicMock(),
+        coordinator=_mock_coordinator(),
     )
     device = MagicMock(spec=SplitAC)
     device.get_swing_modes_supported.return_value = "Both"

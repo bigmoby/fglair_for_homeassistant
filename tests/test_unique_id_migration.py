@@ -7,9 +7,15 @@ import logging
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.climate.const import DOMAIN as CLIMATE_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_PASSWORD, CONF_REGION, CONF_USERNAME
+from homeassistant.const import (
+    CONF_PASSWORD,
+    CONF_REGION,
+    CONF_USERNAME,
+    STATE_UNAVAILABLE,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -175,6 +181,48 @@ async def test_new_install_uses_dsn_unique_id(
     assert hass.states.get("climate.living_room") is not None
 
 
+def _state(hass: HomeAssistant) -> str:
+    """Return the state of the climate entity of the living room."""
+    state = hass.states.get("climate.living_room")
+    assert state is not None
+    return state.state
+
+
+async def test_unit_turns_unavailable_after_failed_polls(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Test a short cloud outage keeps the unit, a long one makes it unavailable."""
+    await _setup(hass, config_entry)
+    assert _state(hass) != STATE_UNAVAILABLE
+
+    mock_client.async_get_device_properties.side_effect = FGLairGeneralException(
+        "API down"
+    )
+    for _ in range(9):
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert _state(hass) != STATE_UNAVAILABLE
+
+    for _ in range(2):
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert _state(hass) == STATE_UNAVAILABLE
+
+    # The cloud answers again: the unit is back with the next poll
+    mock_client.async_get_device_properties.side_effect = lambda dsn: _properties(
+        "Living Room"
+    )
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _state(hass) != STATE_UNAVAILABLE
+
+
 async def test_legacy_unique_id_is_migrated(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
@@ -234,7 +282,7 @@ async def test_api_failure_defers_setup_without_orphans(
     config_entry: MockConfigEntry,
     mock_client: MagicMock,
 ) -> None:
-    """Test an API failure retries the platform instead of orphaning entities."""
+    """Test an API failure retries the setup instead of orphaning entities."""
     entity_id = _register(
         entity_registry, "Living Room_climate", "living_room", config_entry
     )
@@ -242,7 +290,10 @@ async def test_api_failure_defers_setup_without_orphans(
         "API down"
     )
 
-    await _setup(hass, config_entry)
+    # The first poll of the coordinator fails: Home Assistant retries the setup
+    assert not await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
 
     # Nothing registered next to the legacy entity, which is left untouched
     assert _climate_entries(entity_registry, config_entry) == {
@@ -255,7 +306,49 @@ async def test_api_failure_defers_setup_without_orphans(
         "Living Room"
     )
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5))
-    await hass.async_block_till_done()
+    # The setup is retried in the background
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.state is ConfigEntryState.LOADED
+
+    assert _climate_entries(entity_registry, config_entry) == {
+        f"{DSN_1}_climate": entity_id
+    }
+    assert hass.states.get(entity_id) is not None
+
+
+async def test_migration_failure_retries_the_platform(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    config_entry: MockConfigEntry,
+    mock_client: MagicMock,
+) -> None:
+    """Test the climate platform is retried when only the migration fails."""
+    entity_id = _register(
+        entity_registry, "Living Room_climate", "living_room", config_entry
+    )
+    calls: list[str] = []
+
+    def first_poll_only(dsn: str) -> list[dict[str, Any]]:
+        calls.append(dsn)
+        if len(calls) > 1:
+            raise FGLairGeneralException("API down")
+        return _properties("Living Room")
+
+    # The coordinator's first poll works, reading the name for the migration fails
+    mock_client.async_get_device_properties.side_effect = first_poll_only
+    await _setup(hass, config_entry)
+
+    assert _climate_entries(entity_registry, config_entry) == {
+        "Living Room_climate": entity_id
+    }
+    assert hass.states.get(entity_id) is None
+
+    # The API recovers: the platform retries and completes the migration
+    mock_client.async_get_device_properties.side_effect = lambda dsn: _properties(
+        "Living Room"
+    )
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5))
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert _climate_entries(entity_registry, config_entry) == {
         f"{DSN_1}_climate": entity_id
