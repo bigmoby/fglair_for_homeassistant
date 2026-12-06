@@ -1,7 +1,7 @@
 """Test climate entity."""
 
 import inspect
-from typing import cast
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.components.climate.const import (
@@ -33,6 +33,7 @@ from custom_components.fglair_heatpump_controller.climate import (
     FujitsuClimate,
     _async_retry_api_call,
     async_setup_entry,
+    supports_horizontal_swing,
 )
 from custom_components.fglair_heatpump_controller.const import (
     CONF_TEMPERATURE_OFFSET,
@@ -3830,3 +3831,66 @@ def test_supported_features_horizontal_swing_exception() -> None:
 
     features = climate.supported_features
     assert ClimateEntityFeature.SWING_HORIZONTAL_MODE not in features
+
+
+@pytest.mark.parametrize(
+    ("swing_modes", "expected"),
+    [
+        ("None", False),
+        ("Vertical", False),
+        ("Horizontal", True),
+        ("Both", True),
+        (None, False),
+        ("", False),
+        (["vertical"], False),
+        (["vertical", "horizontal"], True),
+    ],
+)
+def test_supports_horizontal_swing(swing_modes: Any, expected: bool) -> None:
+    """Units reporting "Horizontal" or "Both" have horizontal louvers."""
+    assert supports_horizontal_swing(swing_modes) is expected
+
+
+def _climate_with_both_swings() -> FujitsuClimate:
+    """Return a climate entity whose unit has vertical and horizontal louvers."""
+    climate = FujitsuClimate(
+        fglair_api_client=MagicMock(),
+        dsn="test-dsn",
+        region="eu",
+        tokenpath=DEFAULT_TOKEN_PATH,
+        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
+        hass=MagicMock(),
+        coordinator=MagicMock(),
+    )
+    device = MagicMock(spec=SplitAC)
+    device.get_swing_modes_supported.return_value = "Both"
+    device.vane_horizontal_positions.return_value = [1, 2]
+    device.get_swing_horizontal_value.return_value = 0
+    device.vane_horizontal.return_value = 2
+    climate._fujitsu_device = device
+    return climate
+
+
+def test_both_swings_offer_independent_horizontal_swing() -> None:
+    """A unit with both louvers gets the horizontal swing feature and modes."""
+    climate = _climate_with_both_swings()
+
+    assert climate.supported_features & ClimateEntityFeature.SWING_HORIZONTAL_MODE
+    assert climate.swing_horizontal_modes == [
+        SWING_HORIZONTAL,
+        "Horizontal_1",
+        "Horizontal_2",
+    ]
+    assert climate.swing_horizontal_mode == "Horizontal_2"
+
+
+async def test_both_swings_accept_horizontal_commands() -> None:
+    """A unit with both louvers accepts horizontal swing and positions."""
+    climate = _climate_with_both_swings()
+    device = cast(MagicMock, climate._fujitsu_device)
+
+    await climate.async_set_swing_horizontal_mode(SWING_HORIZONTAL)
+    device.async_set_af_horizontal_swing.assert_awaited_once_with(1)
+
+    await climate.async_set_swing_horizontal_mode("Horizontal_2")
+    device.async_set_vane_horizontal_position.assert_awaited_once_with(2)

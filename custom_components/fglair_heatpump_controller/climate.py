@@ -129,6 +129,17 @@ DICT_FAN_MODE = {
     "Quiet": FAN_DIFFUSE,
 }
 
+
+def supports_horizontal_swing(swing_modes: Any) -> bool:
+    """Return True if the unit has horizontal louvers.
+
+    pyfujitsugeneral reports "None", "Vertical", "Horizontal" or "Both".
+    """
+    words = swing_modes if isinstance(swing_modes, list) else [swing_modes]
+    text = " ".join(str(word) for word in words if word).lower()
+    return "horizontal" in text or "both" in text
+
+
 FUJITSU_TO_HA_STATE = {
     "off": HVACMode.OFF,
     "auto": HVACMode.AUTO,
@@ -738,15 +749,12 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         """Return the horizontal swing setting."""
         try:
             # First check if the device supports horizontal swing at all
-            modes_list = self._fujitsu_device.get_swing_modes_supported()
-            # Handle both string and list return types
-            if isinstance(modes_list, list):
-                modes_str = " ".join(modes_list).lower()
-            else:
-                modes_str = str(modes_list).lower() if modes_list else ""
+            horizontal = supports_horizontal_swing(
+                self._fujitsu_device.get_swing_modes_supported()
+            )
 
             # If device doesn't support horizontal swing, return None
-            if not modes_list or "horizontal" not in modes_str:
+            if not horizontal:
                 _LOGGER.debug(
                     "FujitsuClimate device [%s] does not support horizontal swing",
                     self._name,
@@ -799,14 +807,11 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         """List of available horizontal swing modes."""
         try:
             pos_list: list[str] = []
-            modes_list = self._fujitsu_device.get_swing_modes_supported()
-            # Handle both string and list return types
-            if isinstance(modes_list, list):
-                modes_str = " ".join(modes_list).lower()
-            else:
-                modes_str = str(modes_list).lower() if modes_list else ""
+            horizontal = supports_horizontal_swing(
+                self._fujitsu_device.get_swing_modes_supported()
+            )
 
-            if modes_list and "horizontal" in modes_str:
+            if horizontal:
                 pos_list.append(SWING_HORIZONTAL)
                 try:
                     horizontal_positions = (
@@ -844,14 +849,11 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
     async def async_set_swing_horizontal_mode(self, swing_horizontal_mode: Any) -> None:
         """Set new target horizontal swing."""
         try:
-            modes_list = self._fujitsu_device.get_swing_modes_supported()
-            # Handle both string and list return types
-            if isinstance(modes_list, list):
-                modes_str = " ".join(modes_list).lower()
-            else:
-                modes_str = str(modes_list).lower() if modes_list else ""
+            horizontal = supports_horizontal_swing(
+                self._fujitsu_device.get_swing_modes_supported()
+            )
 
-            if not modes_list or "horizontal" not in modes_str:
+            if not horizontal:
                 _LOGGER.warning(
                     "FujitsuClimate device [%s] does not support horizontal swing mode",
                     self._name,
@@ -1115,14 +1117,11 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         """Return the list of supported features."""
         features = SUPPORT_FLAGS
         try:
-            modes_list = self._fujitsu_device.get_swing_modes_supported()
-            # Handle both string and list return types
-            if isinstance(modes_list, list):
-                modes_str = " ".join(modes_list).lower()
-            else:
-                modes_str = str(modes_list).lower() if modes_list else ""
+            horizontal = supports_horizontal_swing(
+                self._fujitsu_device.get_swing_modes_supported()
+            )
 
-            if modes_list and "horizontal" in modes_str:
+            if horizontal:
                 features |= ClimateEntityFeature.SWING_HORIZONTAL_MODE
                 _LOGGER.debug(
                     "FujitsuClimate device [%s] supports horizontal swing mode",
