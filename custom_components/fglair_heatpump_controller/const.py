@@ -21,10 +21,7 @@ ICON = "mdi:format-quote-close"
 BINARY_SENSOR_DEVICE_CLASS = "connectivity"
 
 # Platforms
-PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR]
-
-# Climate entity -> diagnostic sensors: (dsn, device name, raw property list)
-SIGNAL_PROPERTIES = f"{DOMAIN}_properties"
+PLATFORMS = [Platform.CLIMATE]
 
 # No successful poll / no report of the unit for this long -> unavailable
 STALE_AFTER = timedelta(minutes=10)
@@ -45,7 +42,6 @@ VERTICAL = "Vertical_"
 HORIZONTAL = "Horizontal_"
 
 SCAN_INTERVAL = timedelta(seconds=60)
-MIN_TIME_BETWEEN_UPDATES = timedelta(seconds=60)
 REFRESH_MINUTES_INTERVAL = timedelta(minutes=3)
 
 DEFAULT_TIMEOUT = 60

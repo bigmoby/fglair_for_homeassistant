@@ -7,15 +7,15 @@ from unittest.mock import MagicMock
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.fglair_heatpump_controller.climate import (
-    FujitsuClimate,
-    _newest_report,
-    device_is_available,
-)
+from custom_components.fglair_heatpump_controller.climate import FujitsuClimate
 from custom_components.fglair_heatpump_controller.const import (
     DEFAULT_TEMPERATURE_OFFSET,
     DEFAULT_TOKEN_PATH,
     STALE_AFTER,
+)
+from custom_components.fglair_heatpump_controller.coordinator import (
+    device_is_available,
+    newest_report,
 )
 
 SECOND = timedelta(seconds=1)
@@ -43,11 +43,11 @@ def test_device_is_available() -> None:
     assert device_is_available(now, now - STALE_AFTER - SECOND) is False
 
 
-def test_newest_report() -> None:
+def testnewest_report() -> None:
     """Newest data_updated_at of all properties, invalid entries are skipped."""
-    assert _newest_report(None) is None
-    assert _newest_report({"property": {}}) is None
-    assert _newest_report([]) is None
+    assert newest_report(None) is None
+    assert newest_report({"property": {}}) is None
+    assert newest_report([]) is None
     properties = [
         "garbage",
         {"no_property": 1},
@@ -59,7 +59,7 @@ def test_newest_report() -> None:
         _item("b", "2026-11-09T10:05:00Z"),
         _item("c", "2026-11-09T09:00:00Z"),
     ]
-    newest = _newest_report(properties)
+    newest = newest_report(properties)
     assert newest == dt_util.parse_datetime("2026-11-09T10:05:00Z")
 
 

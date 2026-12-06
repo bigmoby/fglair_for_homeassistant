@@ -55,8 +55,8 @@ Attention: please, remove from `configuration.yaml` any previous FGLair installa
 - **Vertical Swing**: Full vertical swing control with position settings
 - **Horizontal Swing**: Independent horizontal swing control (requires Home Assistant 2024.12+ and compatible air conditioner)
 - **Reliable login**: one shared client for all units that reuses the stored token; logins are throttled (one at a time, a fresh login is shared, after a failed login the next attempt waits 2 min, then 4, 8 ... up to 30 min). If the cloud is not reachable at startup, the integration reports "not ready" and Home Assistant retries by itself
+- **One poll for all units**: the integration polls the FGLair cloud once a minute for all units together (the climate entities do not poll by themselves)
 - **Availability**: a climate entity is unavailable when the last poll is older than 10 minutes or the unit has not reported to the cloud for more than 10 minutes before that poll
-- **Device per air conditioner**: `Indoor temperature` and `Outdoor temperature` sensors, `Connectivity` (unit reports to the cloud) and `Cloud connection` (Home Assistant can poll the cloud), diagnostic sensors `Last poll`, `Last contact`, `Last change`, `Error code`, `Operation status`, `Wi-Fi LED` and every further cloud property with a real value (most of them disabled by default). Translations in English, German, Dutch, Spanish, French and Italian
 
 ## Develop
 
@@ -115,7 +115,7 @@ The pre-commit configuration includes:
 
 - ✅ Code formatting with ruff
 - ✅ Linting with ruff and flake8
-- ✅ Type checking with mypy
+- ✅ Type checking with [ty](https://github.com/astral-sh/ty)
 - ✅ Test execution with pytest
 - ✅ Coverage checking (minimum 100%)
 
@@ -157,7 +157,7 @@ The project uses:
 - **aiofiles>=25.1.0** - Async file operations
 - **pytest-homeassistant-custom-component** - Testing framework for HA integrations
 - **ruff** - Fast Python linter and formatter
-- **mypy** - Static type checker
+- **ty** - Static type checker
 - **pre-commit** - Git hooks for code quality
 
 ## Known issues and missing features:
