@@ -97,6 +97,11 @@ def test_climate_name() -> None:
     """Test climate entity name."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.units = {
+        "test-dsn": SplitAC(
+            "test-dsn", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+        )
+    }
 
     with patch(
         "pyfujitsugeneral.splitAC.SplitAC.get_device_name"
@@ -121,7 +126,7 @@ def test_climate_name() -> None:
 
 
 def test_climate_should_poll() -> None:
-    """Test climate entity should_poll property."""
+    """The climate entity does not poll: the coordinator does."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
 
@@ -135,7 +140,7 @@ def test_climate_should_poll() -> None:
         coordinator=mock_coordinator,
     )
 
-    assert climate.should_poll is True
+    assert climate.should_poll is False
 
 
 def test_climate_hvac_modes() -> None:
@@ -306,6 +311,7 @@ async def test_handle_coordinator_update() -> None:
     """Test _handle_coordinator_update callback."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.data = {}
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -338,6 +344,7 @@ async def test_async_added_to_hass() -> None:
     """Test async_added_to_hass method."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.data = {}
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -368,9 +375,9 @@ async def test_async_added_to_hass() -> None:
         # Test the method
         await climate.async_added_to_hass()
 
-        # Verify super methods were called
+        # Only the cached state is updated: Home Assistant writes the state
         mock_super_added.assert_called_once()
-        mock_super_handle.assert_called_once()
+        mock_super_handle.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -1183,6 +1190,11 @@ def test_climate_name_with_mock_device_name() -> None:
     """Test climate name with mocked device name."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.units = {
+        "test-dsn-name": SplitAC(
+            "test-dsn-name", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+        )
+    }
 
     with patch(
         "pyfujitsugeneral.splitAC.SplitAC.get_device_name"
@@ -1376,159 +1388,6 @@ def test_climate_methods_exist() -> None:
     for method_name in async_methods:
         assert hasattr(climate, method_name)
         assert callable(getattr(climate, method_name))
-
-
-@pytest.mark.asyncio
-async def test_async_target_temperature_api_failure() -> None:
-    """Test async_target_temperature with API failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock API failure
-    climate._fujitsu_device.async_get_adjust_temperature_degree = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-
-    result = await climate.async_target_temperature()
-    assert result is None
-
-
-@pytest.mark.asyncio
-async def test_async_update_api_failure() -> None:
-    """Test async_update with API failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock API failure for update_properties
-    climate._fujitsu_device.async_update_properties = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-
-    # Should return early without raising exception
-    await climate.async_update()
-
-
-@pytest.mark.asyncio
-async def test_async_update_current_temperature_failure() -> None:
-    """Test async_update with current temperature API failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock successful update_properties
-    climate._fujitsu_device.async_update_properties = AsyncMock(return_value={})
-
-    # Mock failure for current temperature
-    climate._fujitsu_device.async_get_display_temperature_degree = AsyncMock(
-        side_effect=Exception("API Error")
-    )
-
-    # Mock other required methods to prevent KeyError
-    climate._fujitsu_device.get_fan_speed = MagicMock(return_value={"value": 1})
-    climate._fujitsu_device.get_operation_mode = MagicMock(
-        return_value={"value": "heat"}
-    )
-    climate._fujitsu_device.get_refresh = MagicMock(
-        return_value={"data_updated_at": "2023-01-01"}
-    )
-    # Mock the refresh method using patch to avoid method assignment error
-    with patch.object(
-        climate, "_async_refresh_display_temperature_request", new_callable=AsyncMock
-    ):
-        # Should continue without raising exception
-        await climate.async_update()
-
-
-@pytest.mark.asyncio
-async def test_async_update_refresh_temperature_failure() -> None:
-    """Test async_update with refresh temperature failure."""
-    mock_client = MagicMock()
-    mock_coordinator = MagicMock()
-
-    climate = FujitsuClimate(
-        fglair_api_client=mock_client,
-        dsn="test-dsn",
-        region="eu",
-        tokenpath=DEFAULT_TOKEN_PATH,
-        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
-        hass=MagicMock(),
-        coordinator=mock_coordinator,
-    )
-
-    # Mock the device name response correctly
-    climate._fujitsu_device.get_device_name = MagicMock(
-        return_value={"value": "Test Device"}
-    )
-
-    # Mock successful update_properties and current temperature
-    climate._fujitsu_device.async_update_properties = AsyncMock(return_value={})
-    climate._fujitsu_device.async_get_display_temperature_degree = AsyncMock(
-        return_value=20.0
-    )
-
-    # Mock other required methods to prevent KeyError
-    climate._fujitsu_device.get_fan_speed = MagicMock(return_value={"value": 1})
-    climate._fujitsu_device.get_operation_mode = MagicMock(
-        return_value={"value": "heat"}
-    )
-
-    # Mock failure for refresh temperature
-    climate._fujitsu_device.get_refresh = MagicMock(
-        return_value={"data_updated_at": "2023-01-01"}
-    )
-
-    # Mock the method using patch to avoid method assignment error
-    with patch.object(
-        climate,
-        "_async_refresh_display_temperature_request",
-        side_effect=HomeAssistantError("Refresh Error"),
-    ):
-        # Should continue without raising exception
-        await climate.async_update()
 
 
 @pytest.mark.asyncio
@@ -1983,6 +1842,7 @@ async def test_async_set_preset_mode_eco() -> None:
     """Test async_set_preset_mode for eco mode."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2044,6 +1904,8 @@ async def test_async_set_preset_mode_eco() -> None:
 
     # Verify that the preset mode was set
     climate._fujitsu_device.async_economy_mode_on.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -2051,6 +1913,7 @@ async def test_async_set_preset_mode_boost() -> None:
     """Test async_set_preset_mode for boost mode."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2112,6 +1975,8 @@ async def test_async_set_preset_mode_boost() -> None:
 
     # Verify that the preset mode was set
     climate._fujitsu_device.async_powerful_mode_on.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -2119,6 +1984,7 @@ async def test_async_set_preset_mode_away() -> None:
     """Test async_set_preset_mode for away mode."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2180,6 +2046,8 @@ async def test_async_set_preset_mode_away() -> None:
 
     # Verify that the preset mode was set
     climate._fujitsu_device.async_min_heat_mode_on.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -2187,6 +2055,7 @@ async def test_async_set_preset_mode_none() -> None:
     """Test async_set_preset_mode for none mode."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.async_request_refresh = AsyncMock()
 
     climate = FujitsuClimate(
         fglair_api_client=mock_client,
@@ -2251,6 +2120,8 @@ async def test_async_set_preset_mode_none() -> None:
     climate._fujitsu_device.async_economy_mode_off.assert_called_once()
     climate._fujitsu_device.async_powerful_mode_off.assert_called_once()
     climate._fujitsu_device.async_min_heat_mode_off.assert_called_once()
+    # The new mode is shown after the next poll, requested right away
+    mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
 def test_get_supported_presets_economy_mode() -> None:
@@ -2856,6 +2727,11 @@ def test_climate_current_fan_mode() -> None:
     """Test climate entity current fan mode property."""
     mock_client = MagicMock()
     mock_coordinator = MagicMock()
+    mock_coordinator.units = {
+        "test-dsn": SplitAC(
+            "test-dsn", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+        )
+    }
 
     with patch("pyfujitsugeneral.splitAC.SplitAC.get_fan_speed") as mock_get_fan_speed:
         # Mock fan speed response

@@ -15,7 +15,6 @@ import pytest
 
 from custom_components.fglair_heatpump_controller import (
     FglairDataUpdateCoordinator,
-    UpdateFailed,
     async_setup_entry,
     async_unload_entry,
 )
@@ -628,44 +627,3 @@ def test_italian_translations() -> None:
     assert isinstance(translations, dict)
     assert "config" in translations
     assert "step" in translations["config"]
-
-
-@pytest.mark.asyncio
-async def test_coordinator_async_update_data_success() -> None:
-    """Test coordinator _async_update_data method success."""
-    mock_hass = MagicMock()
-    mock_client = AsyncMock()
-
-    # Mock the frame helper to avoid Home Assistant setup issues
-    with patch("homeassistant.helpers.frame.report_usage", MagicMock()):
-        coordinator = FglairDataUpdateCoordinator(hass=mock_hass, client=mock_client)
-
-    # Mock the client method to return successfully
-    mock_client.async_get_devices_dsn = AsyncMock(return_value={"devices": []})
-
-    # Test the method
-    await coordinator._async_update_data()
-
-    # Verify the client method was called
-    mock_client.async_get_devices_dsn.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_coordinator_async_update_data_exception() -> None:
-    """Test coordinator _async_update_data method with exception."""
-    mock_hass = MagicMock()
-    mock_client = AsyncMock()
-
-    # Mock the frame helper to avoid Home Assistant setup issues
-    with patch("homeassistant.helpers.frame.report_usage", MagicMock()):
-        coordinator = FglairDataUpdateCoordinator(hass=mock_hass, client=mock_client)
-
-    # Mock the client method to raise an exception
-    mock_client.async_get_devices_dsn = AsyncMock(side_effect=Exception("Test error"))
-
-    # Test that the method raises UpdateFailed
-    with pytest.raises(UpdateFailed):
-        await coordinator._async_update_data()
-
-    # Verify the client method was called
-    mock_client.async_get_devices_dsn.assert_called_once()

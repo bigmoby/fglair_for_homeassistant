@@ -1,11 +1,10 @@
 """Support for the Fujitsu General Split A/C Wifi platform AKA FGLair ."""
 
 import asyncio
-from contextlib import suppress
 from datetime import datetime
 from functools import partial
 import logging
-from typing import Any, cast
+from typing import Any
 
 from homeassistant.components.climate import PLATFORM_SCHEMA, ClimateEntity
 from homeassistant.components.climate.const import (
@@ -44,14 +43,11 @@ from homeassistant.helpers import entity_registry as er
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import Throttle
-from homeassistant.util.dt import parse_datetime, utcnow
 import probatio
 from pyfujitsugeneral.client import FGLairApiClient
 from pyfujitsugeneral.exceptions import FGLairGeneralException
 from pyfujitsugeneral.splitAC import SplitAC, get_prop_from_json
 
-from . import FglairDataUpdateCoordinator
 from .const import (
     CONF_TEMPERATURE_OFFSET,
     CONF_TOKENPATH,
@@ -62,11 +58,9 @@ from .const import (
     HORIZONTAL,
     MAX_TEMP,
     MIN_TEMP,
-    MIN_TIME_BETWEEN_UPDATES,
-    REFRESH_MINUTES_INTERVAL,
-    STALE_AFTER,
     VERTICAL,
 )
+from .coordinator import FglairDataUpdateCoordinator, device_is_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -129,30 +123,6 @@ DICT_FAN_MODE = {
     "High": FAN_HIGH,
     "Quiet": FAN_DIFFUSE,
 }
-
-
-def _newest_report(properties: Any) -> datetime | None:
-    """Return the newest data_updated_at of all properties (last report of the unit)."""
-    newest = None
-    for item in properties if isinstance(properties, list) else []:
-        prop = item.get("property") if isinstance(item, dict) else None
-        stamp = (
-            parse_datetime(str(prop.get("data_updated_at")))
-            if isinstance(prop, dict) and prop.get("data_updated_at")
-            else None
-        )
-        if stamp is not None and (newest is None or stamp > newest):
-            newest = stamp
-    return newest
-
-
-def device_is_available(
-    last_poll: datetime | None, last_contact: datetime | None
-) -> bool:
-    """Fresh poll AND the unit reported at most STALE_AFTER before that poll."""
-    if last_poll is None or utcnow() - last_poll > STALE_AFTER:
-        return False
-    return last_contact is None or last_poll - last_contact <= STALE_AFTER
 
 
 FUJITSU_TO_HA_STATE = {
@@ -296,7 +266,7 @@ async def async_setup_entry(
             )
         )
 
-    async_add_entities(entities, update_before_add=True)
+    async_add_entities(entities)
 
 
 class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEntity):
@@ -325,9 +295,8 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         self._temperature_offset = temperature_offset
         self._tokenpath = tokenpath
         self._hass = hass
-        self._fujitsu_device = SplitAC(
-            self._dsn, self._fglairapi_client, tokenpath, temperature_offset
-        )
+        # The unit is polled by the coordinator, not by this entity
+        self._fujitsu_device: SplitAC = coordinator.units[dsn]
 
         self._attr_supported_features = SUPPORT_FLAGS
 
@@ -368,16 +337,6 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             supported.append(PRESET_AWAY)
 
         return supported
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Update attributes when the coordinator updates."""
-        super()._handle_coordinator_update()
-
-    async def async_added_to_hass(self) -> None:
-        """When entity is added to hass."""
-        await super().async_added_to_hass()
-        self._handle_coordinator_update()
 
     @property
     def name(self) -> str:
@@ -424,18 +383,6 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
     def round_off_temperature(self, temperature: float) -> float:
         """Round temperature to the closest half."""
         return round(temperature * 2) / 2
-
-    async def async_target_temperature(self) -> float | None:
-        """Return the temperature we try to reach."""
-        try:
-            data = await _async_retry_api_call(
-                self._fujitsu_device.async_get_adjust_temperature_degree
-            )
-        except HomeAssistantError:
-            # Return None if API fails - retry logic already logged the error
-            return None
-        else:
-            return data
 
     @property
     def target_temperature(self) -> float | None:
@@ -554,99 +501,46 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         _LOGGER.debug("Turning off FujitsuClimate device [%s]", self._name)
         await _async_retry_api_call(self._fujitsu_device.async_turnOff)
 
-    @Throttle(MIN_TIME_BETWEEN_UPDATES)
-    async def async_update(self) -> None:
-        """Retrieve latest state."""
-        _LOGGER.debug("Update FujitsuClimate device by async_update")
+    async def async_added_to_hass(self) -> None:
+        """Take the data of the coordinator's first poll."""
+        await super().async_added_to_hass()
+        self._update_from_coordinator()
 
-        try:
-            self._properties = await _async_retry_api_call(
-                self._fujitsu_device.async_update_properties
-            )
-        except HomeAssistantError:
-            # Skip update if API fails - retry logic already logged the error
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Update the cached state from the coordinator's last poll."""
+        self._update_from_coordinator()
+        super()._handle_coordinator_update()
+
+    def _update_from_coordinator(self) -> None:
+        """Copy the state of the unit from the coordinator's last poll."""
+        unit_data = (self.coordinator.data or {}).get(self._dsn)
+        if unit_data is None:
             return
 
-        self._name = self.name  # ensure name is current
-
+        self._properties = self._fujitsu_device.get_properties()
         # Availability: last successful poll and last report of the unit to the cloud
-        self._last_poll = utcnow()
-        self._last_contact = _newest_report(self._properties)
-
-        _LOGGER.debug(
-            "FujitsuClimate device [%s] detected supported presets: %s",
-            self._name,
-            self.get_supported_presets(),
-        )
+        self._last_poll = unit_data.last_poll
+        self._last_contact = unit_data.last_contact
+        self._current_temperature = unit_data.current_temperature
+        self._target_temperature = unit_data.target_temperature
 
         self._name = self.name
         self._unique_id = self.unique_id
         self._aux_heat = self.is_aux_heat_on
-
-        with suppress(HomeAssistantError):
-            self._current_temperature = await _async_retry_api_call(
-                self._fujitsu_device.async_get_display_temperature_degree
-            )
-
-        try:
-            # pyfujitsugeneral types get_refresh() as dict[str, int], but
-            # data_updated_at is an ISO timestamp string.
-            await self._async_refresh_display_temperature_request(
-                cast("str", self._fujitsu_device.get_refresh()["data_updated_at"])
-            )
-        except (
-            HomeAssistantError,
-            FGLairGeneralException,
-            KeyError,
-            TypeError,
-            ValueError,
-        ) as ex:
-            # Timeout or cloud/login error: one line instead of a traceback - it is
-            # retried with the next poll.
-            _LOGGER.warning(
-                "Failed to request a refresh for device %s: %s: %s",
-                self._name,
-                type(ex).__name__,
-                ex,
-            )
-
-        self._target_temperature = await self.async_target_temperature()
         self._fan_mode = self.fan_mode
         self._hvac_mode = self.hvac_mode
         self._swing_modes = self.swing_modes
         self._swing_mode = self.swing_mode
         self._swing_horizontal_modes = self.swing_horizontal_modes
         self._swing_horizontal_mode = self.swing_horizontal_mode
-        self._fan_modes = [
-            FAN_AUTO,
-            FAN_LOW,
-            FAN_MEDIUM,
-            FAN_HIGH,
-            FAN_DIFFUSE,
-        ]
-        self._hvac_modes = SUPPORTED_MODES
         self._preset_modes = [PRESET_NONE, PRESET_ECO, PRESET_BOOST, PRESET_AWAY]
         self._on = self.is_on
 
         _LOGGER.debug(
-            "FujitsuClimate finish async_update for device [%s]",
-            self.name,
+            "FujitsuClimate device [%s] updated from the coordinator",
+            self._name,
         )
-
-    async def _async_refresh_display_temperature_request(
-        self, refreshed_data_updated_at_str: str
-    ) -> None:
-        refreshed_data_updated_at = datetime.strptime(
-            refreshed_data_updated_at_str, "%Y-%m-%dT%H:%M:%S%z"
-        )
-        _LOGGER.debug("Last refreshed update date [%s]", refreshed_data_updated_at)
-        must_be_refreshed = utcnow() > (
-            refreshed_data_updated_at + REFRESH_MINUTES_INTERVAL
-        )
-
-        if must_be_refreshed:
-            _LOGGER.debug("display_temperature will be refreshed in async mode")
-            await self._fujitsu_device.async_set_refresh(1)
 
     @property
     def fan_mode(self) -> Any:
@@ -1103,12 +997,8 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             if has_valid_key(self._fujitsu_device.get_min_heat()):
                 await self._fujitsu_device.async_min_heat_mode_on()
 
-        # Refresh device properties (to reflect latest mode)
-        await self._fujitsu_device.async_update_properties()
-        self._properties = self._fujitsu_device.get_properties()
-
-        # Also update entity internal state cache and Home Assistant UI
-        await self.async_update()
+        # Poll again soon, to show the new mode
+        await self.coordinator.async_request_refresh()
 
         _LOGGER.debug(
             "FujitsuClimate device [%s] preset mode set and updated",
@@ -1130,11 +1020,6 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
     def unique_id(self) -> str:
         """Return the unique ID for this thermostat."""
         return _stable_unique_id(self._dsn)
-
-    @property
-    def should_poll(self) -> bool:
-        """Polling is required."""
-        return True
 
     @property
     def min_temp(self) -> int:

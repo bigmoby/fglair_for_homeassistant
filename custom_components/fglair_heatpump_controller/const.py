@@ -42,7 +42,6 @@ VERTICAL = "Vertical_"
 HORIZONTAL = "Horizontal_"
 
 SCAN_INTERVAL = timedelta(seconds=60)
-MIN_TIME_BETWEEN_UPDATES = timedelta(seconds=60)
 REFRESH_MINUTES_INTERVAL = timedelta(minutes=3)
 
 DEFAULT_TIMEOUT = 60
