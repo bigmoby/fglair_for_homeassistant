@@ -5,7 +5,7 @@ from contextlib import suppress
 from datetime import datetime
 from functools import partial
 import logging
-from typing import Any
+from typing import Any, cast
 
 from homeassistant.components.climate import PLATFORM_SCHEMA, ClimateEntity
 from homeassistant.components.climate.const import (
@@ -568,8 +568,10 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             )
 
         try:
+            # pyfujitsugeneral types get_refresh() as dict[str, int], but
+            # data_updated_at is an ISO timestamp string.
             await self._async_refresh_display_temperature_request(
-                self._fujitsu_device.get_refresh()["data_updated_at"]
+                cast("str", self._fujitsu_device.get_refresh()["data_updated_at"])
             )
         except (HomeAssistantError, KeyError) as ex:
             _LOGGER.warning(

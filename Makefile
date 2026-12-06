@@ -1,6 +1,6 @@
 # Makefile for FGLair Home Assistant Integration
 
-.PHONY: help setup test test-coverage lint lint-ruff lint-mypy lint-flake8 format format-ruff \
+.PHONY: help setup test test-coverage lint lint-ruff lint-ty lint-flake8 format format-ruff \
 	pre-commit-install pre-commit-uninstall pre-commit-run clean install-dev install develop check ci
 
 help: ## Show this help message
@@ -20,7 +20,7 @@ test-coverage: ## Run tests with coverage
 	@bash -c "source venv/bin/activate && python3 -m pytest tests/ -v --cov=custom_components.fglair_heatpump_controller --cov-report=term-missing"
 
 
-lint: lint-ruff lint-flake8 lint-mypy ## Run all linters (ruff, flake8, mypy)
+lint: lint-ruff lint-flake8 lint-ty ## Run all linters (ruff, flake8, ty)
 
 lint-ruff: ## Run ruff linting and format check
 	@echo "🔍 Running ruff linting..."
@@ -30,9 +30,9 @@ lint-flake8: ## Run flake8 (in its pre-commit environment)
 	@echo "🔍 Running flake8..."
 	@bash -c "source venv/bin/activate && pre-commit run flake8 --all-files"
 
-lint-mypy: ## Run mypy type checking (strict, as in pre-commit)
-	@echo "🔍 Running mypy type checking..."
-	@bash -c "source venv/bin/activate && python3 -m mypy --strict custom_components tests"
+lint-ty: ## Run ty type checking
+	@echo "🔍 Running ty type checking..."
+	@./scripts/ty-check
 
 format: ## Format code
 	@echo "✨ Formatting code..."
@@ -67,7 +67,6 @@ clean: ## Clean up temporary files
 	@rm -rf htmlcov/
 	@rm -rf .pytest_cache/
 	@rm -rf venv/
-	@rm -rf .mypy_cache/
 	@rm -f token.txt
 
 install-dev: ## Install in development mode
