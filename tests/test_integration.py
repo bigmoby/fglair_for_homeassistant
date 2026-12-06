@@ -10,6 +10,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_REGION, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from pyfujitsugeneral.exceptions import FGLairGeneralException
 import pytest
 
 from custom_components.fglair_heatpump_controller import (
@@ -413,7 +414,7 @@ async def test_async_setup_entry_exception() -> None:
     }
 
     mock_api_client = AsyncMock()
-    mock_api_client.async_get_devices_dsn.side_effect = Exception("API Error")
+    mock_api_client.async_get_devices_dsn.side_effect = FGLairGeneralException
 
     with (
         patch(

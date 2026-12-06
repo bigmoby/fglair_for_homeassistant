@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Run ty with the project's Python (see scripts/venv-python), so it can resolve
+# Home Assistant imports whether or not the venv is activated. Used by make,
+# pre-commit and CI.
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+prefix="$(scripts/venv-python -c 'import sys; print(sys.prefix)')"
+exec scripts/venv-python -m ty check --python "$prefix" "$@"

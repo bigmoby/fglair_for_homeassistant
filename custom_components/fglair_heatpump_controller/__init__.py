@@ -36,9 +36,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.setdefault(DOMAIN, {})
         _LOGGER.info(STARTUP_MESSAGE)
 
-    username = entry.data.get(CONF_USERNAME)
-    password = entry.data.get(CONF_PASSWORD)
-    region = entry.data.get(CONF_REGION)
+    username: str = entry.data[CONF_USERNAME]
+    password: str = entry.data[CONF_PASSWORD]
+    region: str = entry.data[CONF_REGION]
     tokenpath = entry.data.get(CONF_TOKENPATH, DEFAULT_TOKEN_PATH)
 
     session = async_get_clientsession(hass)
@@ -53,7 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         async with asyncio.timeout(DEFAULT_TIMEOUT):
             devices = await client.async_get_devices_dsn()
-    except Exception as exception:
+    except (FGLairGeneralException, TimeoutError) as exception:
         raise ConfigEntryNotReady(
             f"FGLair cloud not reachable or login failed ({exception})"
         ) from exception

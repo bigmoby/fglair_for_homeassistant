@@ -26,6 +26,7 @@ from homeassistant.const import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pyfujitsugeneral.exceptions import FGLairGeneralException
+from pyfujitsugeneral.splitAC import SplitAC
 import pytest
 
 from custom_components.fglair_heatpump_controller.climate import (
@@ -3367,7 +3368,7 @@ def test_swing_horizontal_modes_property_supported() -> None:
     mock_coordinator = MagicMock()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
-    mock_device.get_horizontal_positions.side_effect = Exception("No positions")
+    mock_device.vane_horizontal_positions.side_effect = Exception("No positions")
     mock_client.get_device.return_value = mock_device
 
     climate = FujitsuClimate(
@@ -3391,7 +3392,7 @@ def test_swing_horizontal_modes_property_with_positions() -> None:
     mock_coordinator = MagicMock()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = ["horizontal"]
-    mock_device.get_horizontal_positions.return_value = [1, 2, 3]
+    mock_device.vane_horizontal_positions.return_value = [1, 2, 3]
     mock_client.get_device.return_value = mock_device
 
     climate = FujitsuClimate(
@@ -3755,7 +3756,7 @@ def test_swing_horizontal_modes_with_string_modes_list() -> None:
     mock_coordinator = MagicMock()
     mock_device = MagicMock()
     mock_device.get_swing_modes_supported.return_value = "horizontal"
-    mock_device.get_horizontal_positions.return_value = [1, 2, 3]
+    mock_device.vane_horizontal_positions.return_value = [1, 2, 3]
     mock_client.get_device.return_value = mock_device
 
     climate = FujitsuClimate(
@@ -3775,6 +3776,37 @@ def test_swing_horizontal_modes_with_string_modes_list() -> None:
     assert "Horizontal_1" in swing_horizontal_modes
     assert "Horizontal_2" in swing_horizontal_modes
     assert "Horizontal_3" in swing_horizontal_modes
+
+
+def test_swing_horizontal_modes_uses_real_splitac_api() -> None:
+    """Test swing_horizontal_modes only calls methods that SplitAC really has.
+
+    A mock with spec=SplitAC raises AttributeError for a method that does not
+    exist, instead of silently accepting it like a plain MagicMock.
+    """
+    mock_client = MagicMock()
+    mock_coordinator = MagicMock()
+    mock_device = MagicMock(spec=SplitAC)
+    mock_device.get_swing_modes_supported.return_value = "Horizontal"
+    mock_device.vane_horizontal_positions.return_value = [1, 2]
+    mock_client.get_device.return_value = mock_device
+
+    climate = FujitsuClimate(
+        fglair_api_client=mock_client,
+        dsn="test-dsn",
+        region="eu",
+        tokenpath=DEFAULT_TOKEN_PATH,
+        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
+        hass=MagicMock(),
+        coordinator=mock_coordinator,
+    )
+    climate._fujitsu_device = mock_device
+
+    assert climate.swing_horizontal_modes == [
+        SWING_HORIZONTAL,
+        "Horizontal_1",
+        "Horizontal_2",
+    ]
 
 
 def test_supported_features_horizontal_swing_exception() -> None:
