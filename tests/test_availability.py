@@ -63,6 +63,36 @@ def testnewest_report() -> None:
     assert newest == dt_util.parse_datetime("2026-11-09T10:05:00Z")
 
 
+def test_newest_report_counts_only_what_the_unit_wrote() -> None:
+    """Only output properties count; refresh (input) is written by us."""
+    properties = [
+        {
+            "property": {
+                "name": "display_temperature",
+                "direction": "output",
+                "data_updated_at": "2026-11-09T10:00:00Z",
+            }
+        },
+        {
+            "property": {
+                "name": "refresh",
+                "direction": "input",
+                "data_updated_at": "2026-11-09T12:00:00Z",
+            }
+        },
+        {
+            "property": {
+                "name": "operation_mode",
+                "direction": "input",
+                "data_updated_at": "2026-11-09T11:00:00Z",
+            }
+        },
+    ]
+    assert newest_report(properties) == dt_util.parse_datetime("2026-11-09T10:00:00Z")
+    # A unit that reported nothing yet has no last report.
+    assert newest_report(properties[1:]) is None
+
+
 def _available(entity: FujitsuClimate) -> bool:
     """Read the availability anew (the state changes between the reads)."""
     return entity.available

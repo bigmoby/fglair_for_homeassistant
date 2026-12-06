@@ -25,11 +25,15 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.fglair_heatpump_controller.binary_sensor import (
+    FglairUnitConnectionSensor,
+)
 from custom_components.fglair_heatpump_controller.const import (
     CONF_TEMPERATURE_OFFSET,
     CONF_TOKENPATH,
     DOMAIN,
 )
+from custom_components.fglair_heatpump_controller.coordinator import FglairUnitData
 from custom_components.fglair_heatpump_controller.entity import property_value
 from custom_components.fglair_heatpump_controller.sensor import outdoor_temperature
 
@@ -152,6 +156,7 @@ async def test_one_device_per_unit(
         f"{DSN}_error_code",
         f"{DSN}_op_status",
         f"{DSN}_cloud_connection",
+        f"{DSN}_unit_connection",
     }
     # The climate entity keeps its entity ID
     assert hass.states.get("climate.living_room") is not None
@@ -165,6 +170,7 @@ async def test_sensor_values(hass: HomeAssistant) -> None:
     assert _state(hass, "sensor.living_room_error_code") == "0"
     assert _state(hass, "sensor.living_room_operation_status") == "Defrost"
     assert _state(hass, "binary_sensor.living_room_cloud_connection") == STATE_ON
+    assert _state(hass, "binary_sensor.living_room_unit_connection") == STATE_ON
 
 
 @pytest.mark.parametrize(
@@ -190,6 +196,7 @@ async def test_unsupported_properties_create_no_sensor(
         f"{DSN}_climate",
         f"{DSN}_indoor_temperature",
         f"{DSN}_cloud_connection",
+        f"{DSN}_unit_connection",
     }
 
 
@@ -225,6 +232,10 @@ async def test_cloud_problem(
     assert _state(hass, "sensor.living_room_error_code") == STATE_UNAVAILABLE
     # Reports the problem itself, so it stays available
     assert _state(hass, "binary_sensor.living_room_cloud_connection") == STATE_OFF
+    # Without a poll it cannot tell whether the unit still reports
+    assert (
+        _state(hass, "binary_sensor.living_room_unit_connection") == STATE_UNAVAILABLE
+    )
 
     mock_client.async_get_device_properties.side_effect = lambda dsn: _properties()
     freezer.tick(timedelta(minutes=1))
@@ -233,6 +244,79 @@ async def test_cloud_problem(
 
     assert _state(hass, "sensor.living_room_indoor_temperature") == "21.5"
     assert _state(hass, "binary_sensor.living_room_cloud_connection") == STATE_ON
+
+
+def _reported(output_at: str) -> list[dict[str, Any]]:
+    """Properties with directions: the unit reported at output_at, refresh now."""
+    payload = _properties()
+    for item in payload:
+        prop = item["property"]
+        if prop["name"] == "refresh":
+            prop["direction"] = "input"
+        else:
+            prop["direction"] = "output"
+            prop["data_updated_at"] = output_at
+    return payload
+
+
+@pytest.mark.usefixtures("config_entry")
+async def test_silent_unit(
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A unit that stops reporting turns the unit connection off.
+
+    The cloud still answers, and the refresh the integration writes keeps
+    getting new timestamps: only what the unit writes itself counts.
+    """
+    silent_since = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    mock_client.async_get_device_properties.side_effect = lambda dsn: _reported(
+        silent_since
+    )
+    for _ in range(11):
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    assert _state(hass, "binary_sensor.living_room_cloud_connection") == STATE_ON
+    assert _state(hass, "binary_sensor.living_room_unit_connection") == STATE_OFF
+    assert _state(hass, "climate.living_room") == STATE_UNAVAILABLE
+    assert _state(hass, "sensor.living_room_indoor_temperature") == STATE_UNAVAILABLE
+
+    # The unit reports again
+    mock_client.async_get_device_properties.side_effect = lambda dsn: _reported(
+        dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert _state(hass, "binary_sensor.living_room_unit_connection") == STATE_ON
+    assert _state(hass, "sensor.living_room_indoor_temperature") == "21.5"
+
+
+async def test_unit_connection_without_report(hass: HomeAssistant) -> None:
+    """Without any report of the unit the state is unknown."""
+
+    coordinator = MagicMock()
+    coordinator.units = {DSN: MagicMock(spec=SplitAC)}
+    coordinator.units[DSN].get_properties.return_value = []
+    sensor = FglairUnitConnectionSensor(coordinator, DSN)
+    coordinator.data = {}
+    assert sensor.available is False
+    assert sensor.is_on is None
+    now = dt_util.utcnow()
+    coordinator.data = {
+        DSN: FglairUnitData(
+            last_poll=now,
+            last_contact=None,
+            current_temperature=None,
+            target_temperature=None,
+        )
+    }
+    assert sensor.available is True
+    assert sensor.is_on is None
 
 
 @pytest.mark.parametrize(
