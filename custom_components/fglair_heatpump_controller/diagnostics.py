@@ -1,0 +1,85 @@
+"""Diagnostics download: the raw cloud properties of every unit.
+
+The properties are not entities: they are only collected when a user downloads
+the diagnostics, for troubleshooting. Values that can identify the user or their
+home (names given in the app, network data) and the login are redacted, and the
+units are numbered instead of named by their serial number (DSN).
+"""
+
+from dataclasses import asdict
+import re
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+
+from .const import CONF_TOKENPATH, DOMAIN
+from .coordinator import FglairDataUpdateCoordinator
+
+REDACTED = "**REDACTED**"
+
+TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_TOKENPATH}
+
+# Fields of a cloud property that are copied; anything else is left out
+PROPERTY_FIELDS = (
+    "name",
+    "display_name",
+    "base_type",
+    "direction",
+    "read_only",
+    "data_updated_at",
+    "value",
+)
+
+# Properties whose value is redacted: names given in the app, network and
+# location data, keys
+SENSITIVE_PROPERTY = re.compile(
+    r"name|ssid|(^|_)(mac|ip|lat|lon|latitude|longitude)(_|$)|address|location"
+    r"|key|token|serial|dsn",
+)
+
+
+def _property(prop: dict[str, Any]) -> dict[str, Any]:
+    """Return the fields of one cloud property, with a sensitive value redacted."""
+    out = {field: prop[field] for field in PROPERTY_FIELDS if field in prop}
+    name = str(prop.get("name") or "")
+    if "value" in out and SENSITIVE_PROPERTY.search(name) and name != "model_name":
+        out["value"] = REDACTED
+    return out
+
+
+def _properties(properties: Any) -> list[dict[str, Any]]:
+    """Return the cloud properties of a unit, sorted by name."""
+    items = [
+        _property(item["property"])
+        for item in (properties if isinstance(properties, list) else [])
+        if isinstance(item, dict) and isinstance(item.get("property"), dict)
+    ]
+    return sorted(items, key=lambda prop: str(prop.get("name") or ""))
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, Any]:
+    """Return the diagnostics of a config entry."""
+    coordinator: FglairDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    units = []
+    for number, (dsn, unit) in enumerate(coordinator.units.items(), start=1):
+        data = (coordinator.data or {}).get(dsn)
+        units.append(
+            {
+                "unit": number,
+                "last_poll_data": asdict(data) if data is not None else None,
+                "properties": _properties(unit.get_properties()),
+            }
+        )
+    return {
+        "entry": {
+            "data": async_redact_data(dict(entry.data), TO_REDACT),
+            "options": async_redact_data(dict(entry.options), TO_REDACT),
+        },
+        "last_update_success": coordinator.last_update_success,
+        "units": units,
+    }
