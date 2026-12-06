@@ -374,6 +374,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
                     rounded_temperature
                 )
             )
+            await self.coordinator.async_request_refresh()
         else:
             _LOGGER.error(
                 "FujitsuClimate device [%s] A target temperature must be provided",
@@ -457,6 +458,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             self._hvac_mode,
             hvac_mode,
         )
+        await self.coordinator.async_request_refresh()
 
     @property
     def hvac_action(self) -> HVACAction | None:
@@ -495,11 +497,13 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         """Set the HVAC State to on."""
         _LOGGER.debug("Turning on FujitsuClimate device [%s]", self._name)
         await _async_retry_api_call(self._fujitsu_device.async_turnOn)
+        await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self) -> None:
         """Set the HVAC State to off."""
         _LOGGER.debug("Turning off FujitsuClimate device [%s]", self._name)
         await _async_retry_api_call(self._fujitsu_device.async_turnOff)
+        await self.coordinator.async_request_refresh()
 
     async def async_added_to_hass(self) -> None:
         """Take the data of the coordinator's first poll."""
@@ -569,6 +573,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         await _async_retry_api_call(
             lambda: self._fujitsu_device.async_changeFanSpeed(new_fan_speed)
         )
+        await self.coordinator.async_request_refresh()
 
     @property
     def swing_mode(self) -> str | None:
@@ -832,6 +837,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             raise HomeAssistantError(
                 f"Failed to set horizontal swing mode: {ex}"
             ) from ex
+        await self.coordinator.async_request_refresh()
 
     async def async_set_swing_mode(self, swing_mode: Any) -> None:
         """Set new target swing."""
@@ -900,6 +906,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             self._name,
             swing_mode,
         )
+        await self.coordinator.async_request_refresh()
 
     @property
     def preset_mode(self) -> Any:
