@@ -810,7 +810,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
                 pos_list.append(SWING_HORIZONTAL)
                 try:
                     horizontal_positions = (
-                        self._fujitsu_device.get_horizontal_positions()
+                        self._fujitsu_device.vane_horizontal_positions()
                     )
                     if horizontal_positions:
                         # PERF401: usare una list comprehension
