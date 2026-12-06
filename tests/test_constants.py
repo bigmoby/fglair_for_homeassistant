@@ -17,7 +17,6 @@ from custom_components.fglair_heatpump_controller.const import (
     ISSUE_URL,
     MAX_TEMP,
     MIN_TEMP,
-    MIN_TIME_BETWEEN_UPDATES,
     NAME,
     PLATFORMS,
     REFRESH_MINUTES_INTERVAL,
@@ -69,7 +68,6 @@ def test_all_constants_defined() -> None:
         ISSUE_URL,
         MAX_TEMP,
         MIN_TEMP,
-        MIN_TIME_BETWEEN_UPDATES,
         NAME,
         PLATFORMS,
         REFRESH_MINUTES_INTERVAL,
@@ -116,12 +114,10 @@ def test_temperature_constants() -> None:
 def test_time_constants() -> None:
     """Test time-related constants."""
     assert isinstance(SCAN_INTERVAL, timedelta)
-    assert isinstance(MIN_TIME_BETWEEN_UPDATES, timedelta)
     assert isinstance(REFRESH_MINUTES_INTERVAL, timedelta)
     assert isinstance(DEFAULT_TIMEOUT, int)
 
     assert SCAN_INTERVAL.total_seconds() > 0
-    assert MIN_TIME_BETWEEN_UPDATES.total_seconds() > 0
     assert REFRESH_MINUTES_INTERVAL.total_seconds() > 0
     assert DEFAULT_TIMEOUT > 0
 
