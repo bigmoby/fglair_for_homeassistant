@@ -64,7 +64,7 @@ file.
 It's only a matter of responsibility: **the author of a commit or a pull request is the only one responsible for it**, not the tool that helped write it. So:
 
 1. **You must understand every line you send.** You should be able to answer questions about your change during the review.
-2. **You must test it.** Run the checks and the tests (`make lint-ruff`, `make lint-mypy`, `make test`), and if possible try the change on your heat pump.
+2. **You must test it.** Run the checks and the tests (`make lint` and `make test`), and if possible try the change on your heat pump.
 3. **No AI signatures in commits or pull requests.** Please remove lines like `Co-Authored-By: Claude ...`, links to AI sessions, or "Generated with ..." before you push. An AI can't be responsible for a change, so only the people who are should sign it.
 
 Pull requests that look generated and never tested may be closed without a full review. Again, this is not about the tool: it's about who takes responsibility for the change.

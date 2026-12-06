@@ -12,7 +12,7 @@
 
 ## Checklist
 
-- [ ] I ran `make lint-ruff`, `make lint-mypy` and `make test`, and they pass.
+- [ ] I ran `make lint` and `make test`, and they pass.
 - [ ] I take full responsibility for this change: I understand every line and I can answer questions about it (using AI tools is fine).
 - [ ] There are no AI signatures in the commits or in this description (no `Co-Authored-By` for AI tools, no session links, no "Generated with ...").
 

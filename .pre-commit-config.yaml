@@ -26,23 +26,24 @@ repos:
       - id: flake8
   - repo: local
     hooks:
-      # Runs in the project environment so Home Assistant and pytest types are
-      # resolved: an isolated hook env would see them as Any.
+      # Local hooks run with the project's Python (scripts/venv-python), so
+      # they work without activating the venv, and Home Assistant and pytest
+      # types are resolved: an isolated hook env would see them as Any.
       - id: mypy
         name: mypy
-        entry: python3 -m mypy --strict custom_components tests
+        entry: scripts/venv-python -m mypy --strict custom_components tests
         language: system
         types: [python]
         pass_filenames: false
       - id: pytest
         name: pytest
-        entry: python3 -m pytest tests/ -v
+        entry: scripts/venv-python -m pytest tests/ -v
         language: system
         pass_filenames: false
         always_run: true
       - id: pytest-coverage
         name: pytest-coverage
-        entry: python3 -m pytest tests/ -v --cov=custom_components.fglair_heatpump_controller --cov-report=term-missing --cov-fail-under=100
+        entry: scripts/venv-python -m pytest tests/ -v --cov=custom_components.fglair_heatpump_controller --cov-report=term-missing --cov-fail-under=100
         language: system
         pass_filenames: false
         always_run: true
