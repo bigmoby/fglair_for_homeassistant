@@ -17,7 +17,7 @@ jobs:
         uses: "actions/checkout@v7"
 
       - name: "Set up Python"
-        uses: actions/setup-python@v7.0.0
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.14"
           cache: "pip"
@@ -50,6 +50,9 @@ jobs:
 
       - name: "Run Flake8"
         run: python3 -m flake8 . --exclude=venv
+
+      - name: "Run ty"
+        run: scripts/ty-check
 
       - name: "Run Pytest"
         run: python3 -m pytest tests/ -v

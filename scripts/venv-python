@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Run Python from the project environment, so pre-commit hooks work even
+# when the venv is not activated: an active virtualenv first, then ./venv,
+# then python3 from PATH.
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+if [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
+  exec "$VIRTUAL_ENV/bin/python" "$@"
+elif [ -x venv/bin/python ]; then
+  exec venv/bin/python "$@"
+else
+  exec python3 "$@"
+fi
