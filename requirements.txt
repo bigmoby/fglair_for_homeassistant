@@ -11,10 +11,9 @@ pytest-homeassistant-custom-component>=0.13.375
 pytest>=9.0.3
 pytest-asyncio>=1.4.0
 pytest-cov>=7.1.0
-pytest-mypy>=1.0.1
 
 # Linting and code quality
 ruff>=0.16.10
-mypy>=2.4.0
+ty==1.2.0
 pylint>=4.1.2
 pre-commit>=4.6.2

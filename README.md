@@ -112,7 +112,7 @@ The pre-commit configuration includes:
 
 - ✅ Code formatting with ruff
 - ✅ Linting with ruff and flake8
-- ✅ Type checking with mypy
+- ✅ Type checking with [ty](https://github.com/astral-sh/ty)
 - ✅ Test execution with pytest
 - ✅ Coverage checking (minimum 100%)
 
@@ -154,7 +154,7 @@ The project uses:
 - **aiofiles>=25.1.0** - Async file operations
 - **pytest-homeassistant-custom-component** - Testing framework for HA integrations
 - **ruff** - Fast Python linter and formatter
-- **mypy** - Static type checker
+- **ty** - Static type checker
 - **pre-commit** - Git hooks for code quality
 
 ## Known issues and missing features:

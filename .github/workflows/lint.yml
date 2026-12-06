@@ -51,6 +51,9 @@ jobs:
       - name: "Run Flake8"
         run: python3 -m flake8 . --exclude=venv
 
+      - name: "Run ty"
+        run: scripts/ty-check
+
       - name: "Run Pytest"
         run: python3 -m pytest tests/ -v
 
