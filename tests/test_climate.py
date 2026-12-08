@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.components.climate.const import (
     FAN_AUTO,
     FAN_HIGH,
+    FAN_LOW,
     PRESET_AWAY,
     PRESET_BOOST,
     PRESET_ECO,
@@ -2760,6 +2761,40 @@ def test_climate_current_fan_mode() -> None:
         for attr in fan_mode_attrs:
             if hasattr(climate, attr):
                 assert hasattr(climate, attr)  # Property exists and is accessible
+
+
+@pytest.mark.parametrize(
+    ("fan_speed", "expected"),
+    [
+        ({"value": 1}, FAN_LOW),
+        ({"value": 9}, FAN_AUTO),
+        ({"value": 6}, None),
+        ({}, None),
+    ],
+)
+def test_climate_fan_mode_from_the_unit(
+    fan_speed: dict[str, Any], expected: str | None
+) -> None:
+    """The fan mode of the unit; unknown or missing speeds give None."""
+    mock_client = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    unit = SplitAC(
+        "test-dsn", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+    )
+    unit._fan_speed = fan_speed
+    mock_coordinator.units = {"test-dsn": unit}
+
+    climate = FujitsuClimate(
+        fglair_api_client=mock_client,
+        dsn="test-dsn",
+        region="eu",
+        tokenpath=DEFAULT_TOKEN_PATH,
+        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
+        hass=MagicMock(),
+        coordinator=mock_coordinator,
+    )
+
+    assert climate.fan_mode == expected
 
 
 def test_climate_current_swing_mode() -> None:
