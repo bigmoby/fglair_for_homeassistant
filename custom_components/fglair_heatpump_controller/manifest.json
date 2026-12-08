@@ -17,5 +17,5 @@
   "requirements": [
     "pyfujitsugeneral==3.1.0", "aiofiles>=25.1.0"
   ],
-  "version": "0.5.0"
+  "version": "0.6.0"
 }
