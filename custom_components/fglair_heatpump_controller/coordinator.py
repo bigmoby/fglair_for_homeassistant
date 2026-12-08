@@ -35,13 +35,26 @@ class FglairUnitData:
 
 
 def newest_report(properties: Any) -> datetime | None:
-    """Return the newest data_updated_at of all properties (last report of the unit)."""
+    """Return the last report of the unit: the newest data_updated_at it wrote.
+
+    Every property carries a direction. "output" properties are written by the
+    unit itself; "input" properties are written to the unit, among them
+    refresh, which the integration writes every few minutes. Their timestamps
+    move even when the unit no longer answers, so only output properties count.
+    A payload without any direction (older cloud answers) counts all properties.
+    """
+    items = [
+        item["property"]
+        for item in (properties if isinstance(properties, list) else [])
+        if isinstance(item, dict) and isinstance(item.get("property"), dict)
+    ]
+    if any("direction" in prop for prop in items):
+        items = [prop for prop in items if prop.get("direction") == "output"]
     newest = None
-    for item in properties if isinstance(properties, list) else []:
-        prop = item.get("property") if isinstance(item, dict) else None
+    for prop in items:
         stamp = (
             parse_datetime(str(prop.get("data_updated_at")))
-            if isinstance(prop, dict) and prop.get("data_updated_at")
+            if prop.get("data_updated_at")
             else None
         )
         if stamp is not None and (newest is None or stamp > newest):

@@ -26,6 +26,9 @@
     "binary_sensor": {
       "cloud_connection": {
         "name": "Cloud-Verbindung"
+      },
+      "unit_connection": {
+        "name": "Verbindung zur Anlage"
       }
     },
     "sensor": {
