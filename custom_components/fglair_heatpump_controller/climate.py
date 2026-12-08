@@ -560,13 +560,13 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
 
     @property
     def fan_mode(self) -> Any:
-        """Return the fan setting."""
+        """Return the fan setting, None if the unit reports an unknown speed."""
+        fan_speed = self._fujitsu_device.get_fan_speed_desc()
+        fan_mode = DICT_FAN_MODE.get(fan_speed) if fan_speed else None
         _LOGGER.debug(
-            "FujitsuClimate device [%s] return fan_mode [%s]",
-            self._name,
-            DICT_FAN_MODE[self._fujitsu_device.get_fan_speed_desc()],
+            "FujitsuClimate device [%s] return fan_mode [%s]", self._name, fan_mode
         )
-        return DICT_FAN_MODE[self._fujitsu_device.get_fan_speed_desc()]
+        return fan_mode
 
     @property
     def fan_modes(self) -> list[Any]:
