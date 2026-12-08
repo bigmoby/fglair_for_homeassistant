@@ -12,7 +12,7 @@ from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_TOKENPATH, DOMAIN
@@ -20,7 +20,7 @@ from .coordinator import FglairDataUpdateCoordinator
 
 REDACTED = "**REDACTED**"
 
-TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_TOKENPATH}
+TO_REDACT = {CONF_USERNAME, CONF_PASSWORD, CONF_TOKEN, CONF_TOKENPATH}
 
 # Fields of a cloud property that are copied; anything else is left out
 PROPERTY_FIELDS = (
@@ -40,12 +40,23 @@ SENSITIVE_PROPERTY = re.compile(
     r"|key|token|serial|dsn",
 )
 
+# Text values are redacted too, unless they describe the hardware: names, network
+# data and the like are text, while the state of a unit is made of numbers
+SAFE_TEXT_PROPERTY = re.compile(r"model|version|firmware")
+
+
+def _is_sensitive(name: str, prop: dict[str, Any]) -> bool:
+    """Return True if the value of a property must not leave Home Assistant."""
+    if SAFE_TEXT_PROPERTY.search(name):
+        return False
+    is_text = prop.get("base_type") == "string" or isinstance(prop.get("value"), str)
+    return is_text or SENSITIVE_PROPERTY.search(name) is not None
+
 
 def _property(prop: dict[str, Any]) -> dict[str, Any]:
     """Return the fields of one cloud property, with a sensitive value redacted."""
     out = {field: prop[field] for field in PROPERTY_FIELDS if field in prop}
-    name = str(prop.get("name") or "")
-    if "value" in out and SENSITIVE_PROPERTY.search(name) and name != "model_name":
+    if "value" in out and _is_sensitive(str(prop.get("name") or ""), prop):
         out["value"] = REDACTED
     return out
 

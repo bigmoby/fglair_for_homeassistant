@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from homeassistant.const import CONF_PASSWORD, CONF_REGION, CONF_USERNAME
+from homeassistant.const import CONF_PASSWORD, CONF_REGION, CONF_TOKEN, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -37,7 +37,13 @@ def _properties() -> list[Any]:
                 data_updated_at="2026-12-06T10:00:00Z",
                 device_key=123456,
             )
-    for name, value in (("building_name", "Home"), ("wifi_ssid", "MyNetwork")):
+    for name, value in (
+        ("building_name", "Home"),
+        ("wifi_ssid", "MyNetwork"),
+        ("ap_list", "MyNeighboursNetwork"),
+        ("mcu_firmware_version", "1.2.3"),
+        ("ap_id", 42),
+    ):
         payload.append(
             {
                 "property": {
@@ -78,6 +84,7 @@ async def test_diagnostics(hass: HomeAssistant, mock_client: MagicMock) -> None:
             CONF_REGION: "eu",
             CONF_TOKENPATH: "token.txt",
             CONF_TEMPERATURE_OFFSET: 0.0,
+            CONF_TOKEN: "access-token",
         },
     )
     entry.add_to_hass(hass)
@@ -92,6 +99,7 @@ async def test_diagnostics(hass: HomeAssistant, mock_client: MagicMock) -> None:
         CONF_REGION: "eu",
         CONF_TOKENPATH: REDACTED,
         CONF_TEMPERATURE_OFFSET: 0.0,
+        CONF_TOKEN: REDACTED,
     }
     assert diag["last_update_success"] is True
     assert DSN not in str(diag)
@@ -111,12 +119,23 @@ async def test_diagnostics(hass: HomeAssistant, mock_client: MagicMock) -> None:
     assert props["building_name"]["value"] == REDACTED
     assert props["wifi_ssid"]["value"] == REDACTED
     assert props["model_name"]["value"] == "ASYG09KMTB"
+    # Text is redacted unless it describes the hardware; numbers are kept
+    assert props["ap_list"]["value"] == REDACTED
+    assert props["mcu_firmware_version"]["value"] == "1.2.3"
+    assert props["ap_id"]["value"] == 42
     assert props["operation_mode"] == {
         "name": "operation_mode",
         "direction": "output",
         "value": 0,
     }
-    for value in ("Living Room", "Home", "MyNetwork", "123456"):
+    for value in (
+        "Living Room",
+        "Home",
+        "MyNetwork",
+        "MyNeighboursNetwork",
+        "123456",
+        "access-token",
+    ):
         assert value not in str(diag)
 
 
