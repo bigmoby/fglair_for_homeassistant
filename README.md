@@ -58,6 +58,7 @@ Attention: please, remove from `configuration.yaml` any previous FGLair installa
 - **One poll for all units**: the integration polls the FGLair cloud once a minute for all units together (the climate entities do not poll by themselves)
 - **Availability**: a climate entity is unavailable when the last poll is older than 10 minutes or the unit has not reported to the cloud for more than 10 minutes before that poll
 - **Device per air conditioner**: the climate entity and its sensors share one device (name and model of the unit): `Indoor temperature`, `Outdoor temperature` (if the unit measures it), the diagnostic sensors `Error code` and `Operation status`, the binary sensor `Cloud connection` (off when Home Assistant cannot read the unit from the FGLair cloud) and the binary sensor `Unit connection` (off when the unit itself has stopped reporting to the cloud; the climate entity is then unavailable too). Translations in English, Italian, German, Dutch, Spanish and French
+- **Diagnostics download**: *Download diagnostics* on the integration contains the raw FGLair cloud properties of every unit (name, direction, value, last update), for troubleshooting. The login and the access token, the serial numbers (units are numbered), the text values (names given in the app, network data and the like; model and firmware versions are kept) and the values of other sensitive properties are redacted
 
 ## Develop
 
