@@ -1,5 +1,6 @@
 """Test climate entity."""
 
+from collections.abc import Iterator
 import inspect
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -7,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.components.climate.const import (
     FAN_AUTO,
     FAN_HIGH,
+    FAN_LOW,
     PRESET_AWAY,
     PRESET_BOOST,
     PRESET_ECO,
@@ -44,6 +46,23 @@ from custom_components.fglair_heatpump_controller.const import (
     HORIZONTAL,
     VERTICAL,
 )
+
+
+@pytest.fixture(autouse=True)
+def detached_entities_write_no_state() -> Iterator[None]:
+    """Most tests here call commands on entities not added to Home Assistant.
+
+    Those cannot write their state (no hass): for them it does nothing. Entities
+    added to Home Assistant write their state as usual.
+    """
+    write = FujitsuClimate.async_write_ha_state
+
+    def write_if_added(self: FujitsuClimate) -> None:
+        if self.hass is not None:
+            write(self)
+
+    with patch.object(FujitsuClimate, "async_write_ha_state", write_if_added):
+        yield
 
 
 def _mock_coordinator() -> MagicMock:
@@ -2762,6 +2781,40 @@ def test_climate_current_fan_mode() -> None:
                 assert hasattr(climate, attr)  # Property exists and is accessible
 
 
+@pytest.mark.parametrize(
+    ("fan_speed", "expected"),
+    [
+        ({"value": 1}, FAN_LOW),
+        ({"value": 9}, FAN_AUTO),
+        ({"value": 6}, None),
+        ({}, None),
+    ],
+)
+def test_climate_fan_mode_from_the_unit(
+    fan_speed: dict[str, Any], expected: str | None
+) -> None:
+    """The fan mode of the unit; unknown or missing speeds give None."""
+    mock_client = MagicMock()
+    mock_coordinator = _mock_coordinator()
+    unit = SplitAC(
+        "test-dsn", mock_client, DEFAULT_TOKEN_PATH, DEFAULT_TEMPERATURE_OFFSET
+    )
+    unit._fan_speed = fan_speed
+    mock_coordinator.units = {"test-dsn": unit}
+
+    climate = FujitsuClimate(
+        fglair_api_client=mock_client,
+        dsn="test-dsn",
+        region="eu",
+        tokenpath=DEFAULT_TOKEN_PATH,
+        temperature_offset=DEFAULT_TEMPERATURE_OFFSET,
+        hass=MagicMock(),
+        coordinator=mock_coordinator,
+    )
+
+    assert climate.fan_mode == expected
+
+
 def test_climate_current_swing_mode() -> None:
     """Test climate entity current swing mode property."""
     mock_client = MagicMock()
@@ -3756,11 +3809,19 @@ def _climate_with_spec_device(
 async def test_command_requests_a_refresh(
     command: str, args: dict[str, Any], swing_modes: str
 ) -> None:
-    """After a command the coordinator polls again, to show the new state soon."""
+    """After a command the state is shown at once, then confirmed by a new poll."""
     climate, mock_coordinator = _climate_with_spec_device(swing_modes)
+    order: list[str] = []
+    mock_coordinator.async_request_refresh.side_effect = lambda: order.append("refresh")
 
-    await getattr(climate, command)(**args)
+    with patch.object(
+        FujitsuClimate,
+        "async_write_ha_state",
+        lambda self: order.append("state"),
+    ):
+        await getattr(climate, command)(**args)
 
+    assert order == ["state", "refresh"]
     mock_coordinator.async_request_refresh.assert_awaited_once()
 
 
@@ -3773,6 +3834,16 @@ async def test_rejected_command_requests_no_refresh() -> None:
     await climate.async_set_temperature()
 
     mock_coordinator.async_request_refresh.assert_not_awaited()
+
+
+async def test_set_temperature_shows_the_new_target_at_once() -> None:
+    """The target temperature comes from the coordinator: it is set at once."""
+    climate, _ = _climate_with_spec_device()
+    climate._target_temperature = 22.0
+
+    await climate.async_set_temperature(**{ATTR_TEMPERATURE: 19.3})
+
+    assert climate.target_temperature == 19.5
 
 
 @pytest.mark.parametrize(

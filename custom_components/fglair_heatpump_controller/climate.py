@@ -386,12 +386,24 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
                     rounded_temperature
                 )
             )
-            await self.coordinator.async_request_refresh()
+            # The target temperature comes from the coordinator: show the new one
+            self._target_temperature = rounded_temperature
+            await self._async_command_done()
         else:
             _LOGGER.error(
                 "FujitsuClimate device [%s] A target temperature must be provided",
                 self._name,
             )
+
+    async def _async_command_done(self) -> None:
+        """Show the state at once after a command, then confirm it from the cloud.
+
+        The unit (pyfujitsugeneral) keeps the values just written, so the new
+        state can be shown right away. The coordinator refresh is debounced: a
+        command within 10 s of another would otherwise be shown only then.
+        """
+        self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
 
     def round_off_temperature(self, temperature: float) -> float:
         """Round temperature to the closest half."""
@@ -470,7 +482,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             self._hvac_mode,
             hvac_mode,
         )
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
     @property
     def hvac_action(self) -> HVACAction | None:
@@ -509,13 +521,13 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         """Set the HVAC State to on."""
         _LOGGER.debug("Turning on FujitsuClimate device [%s]", self._name)
         await _async_retry_api_call(self._fujitsu_device.async_turnOn)
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
     async def async_turn_off(self) -> None:
         """Set the HVAC State to off."""
         _LOGGER.debug("Turning off FujitsuClimate device [%s]", self._name)
         await _async_retry_api_call(self._fujitsu_device.async_turnOff)
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
     async def async_added_to_hass(self) -> None:
         """Take the data of the coordinator's first poll."""
@@ -560,13 +572,13 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
 
     @property
     def fan_mode(self) -> Any:
-        """Return the fan setting."""
+        """Return the fan setting, None if the unit reports an unknown speed."""
+        fan_speed = self._fujitsu_device.get_fan_speed_desc()
+        fan_mode = DICT_FAN_MODE.get(fan_speed) if fan_speed else None
         _LOGGER.debug(
-            "FujitsuClimate device [%s] return fan_mode [%s]",
-            self._name,
-            DICT_FAN_MODE[self._fujitsu_device.get_fan_speed_desc()],
+            "FujitsuClimate device [%s] return fan_mode [%s]", self._name, fan_mode
         )
-        return DICT_FAN_MODE[self._fujitsu_device.get_fan_speed_desc()]
+        return fan_mode
 
     @property
     def fan_modes(self) -> list[Any]:
@@ -585,7 +597,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
         await _async_retry_api_call(
             lambda: self._fujitsu_device.async_changeFanSpeed(new_fan_speed)
         )
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
     @property
     def swing_mode(self) -> str | None:
@@ -840,7 +852,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             raise HomeAssistantError(
                 f"Failed to set horizontal swing mode: {ex}"
             ) from ex
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
     async def async_set_swing_mode(self, swing_mode: Any) -> None:
         """Set new target swing."""
@@ -909,7 +921,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
             self._name,
             swing_mode,
         )
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
     @property
     def preset_mode(self) -> Any:
@@ -1008,7 +1020,7 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
                 await self._fujitsu_device.async_min_heat_mode_on()
 
         # Poll again soon, to show the new mode
-        await self.coordinator.async_request_refresh()
+        await self._async_command_done()
 
         _LOGGER.debug(
             "FujitsuClimate device [%s] preset mode set and updated",

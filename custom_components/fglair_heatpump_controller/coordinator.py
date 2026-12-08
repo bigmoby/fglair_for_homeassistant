@@ -160,7 +160,6 @@ class FglairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, FglairUnitData
     async def _async_request_refresh_if_old(self, dsn: str, unit: SplitAC) -> None:
         """Ask the unit to report its display temperature again, if it is old."""
         try:
-            # pyfujitsugeneral types get_refresh() as dict[str, int], but
             # data_updated_at is an ISO timestamp string.
             refreshed_at = datetime.strptime(
                 str(unit.get_refresh()["data_updated_at"]), "%Y-%m-%dT%H:%M:%S%z"
