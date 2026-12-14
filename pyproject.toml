@@ -33,7 +33,7 @@ dev = [
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.16.10",
-    "ty==1.2.0",
+    "ty==1.4.0",
     "pylint>=4.1.2",
     "pre-commit>=4.6.2",
     "flake8>=7.4.1",
@@ -55,7 +55,7 @@ test = [
 ]
 lint = [
     "ruff>=0.16.10",
-    "ty==1.2.0",
+    "ty==1.4.0",
     "pylint>=4.1.2",
     "flake8>=7.4.1",
 ]
