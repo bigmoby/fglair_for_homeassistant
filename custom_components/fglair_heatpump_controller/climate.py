@@ -989,35 +989,47 @@ class FujitsuClimate(CoordinatorEntity[FglairDataUpdateCoordinator], ClimateEnti
 
         if preset_mode == PRESET_NONE:
             if has_valid_key(self._fujitsu_device.get_economy_mode()):
-                await self._fujitsu_device.async_economy_mode_off()
+                await _async_retry_api_call(self._fujitsu_device.async_economy_mode_off)
             if has_valid_key(self._fujitsu_device.get_powerful_mode()):
-                await self._fujitsu_device.async_powerful_mode_off()
+                await _async_retry_api_call(
+                    self._fujitsu_device.async_powerful_mode_off
+                )
             if has_valid_key(self._fujitsu_device.get_min_heat()):
-                await self._fujitsu_device.async_min_heat_mode_off()
+                await _async_retry_api_call(
+                    self._fujitsu_device.async_min_heat_mode_off
+                )
 
         elif preset_mode == PRESET_ECO:
             if has_valid_key(self._fujitsu_device.get_powerful_mode()):
-                await self._fujitsu_device.async_powerful_mode_off()
+                await _async_retry_api_call(
+                    self._fujitsu_device.async_powerful_mode_off
+                )
             if has_valid_key(self._fujitsu_device.get_min_heat()):
-                await self._fujitsu_device.async_min_heat_mode_off()
+                await _async_retry_api_call(
+                    self._fujitsu_device.async_min_heat_mode_off
+                )
             if has_valid_key(self._fujitsu_device.get_economy_mode()):
-                await self._fujitsu_device.async_economy_mode_on()
+                await _async_retry_api_call(self._fujitsu_device.async_economy_mode_on)
 
         elif preset_mode == PRESET_BOOST:
             if has_valid_key(self._fujitsu_device.get_economy_mode()):
-                await self._fujitsu_device.async_economy_mode_off()
+                await _async_retry_api_call(self._fujitsu_device.async_economy_mode_off)
             if has_valid_key(self._fujitsu_device.get_min_heat()):
-                await self._fujitsu_device.async_min_heat_mode_off()
+                await _async_retry_api_call(
+                    self._fujitsu_device.async_min_heat_mode_off
+                )
             if has_valid_key(self._fujitsu_device.get_powerful_mode()):
-                await self._fujitsu_device.async_powerful_mode_on()
+                await _async_retry_api_call(self._fujitsu_device.async_powerful_mode_on)
 
         elif preset_mode == PRESET_AWAY:
             if has_valid_key(self._fujitsu_device.get_economy_mode()):
-                await self._fujitsu_device.async_economy_mode_off()
+                await _async_retry_api_call(self._fujitsu_device.async_economy_mode_off)
             if has_valid_key(self._fujitsu_device.get_powerful_mode()):
-                await self._fujitsu_device.async_powerful_mode_off()
+                await _async_retry_api_call(
+                    self._fujitsu_device.async_powerful_mode_off
+                )
             if has_valid_key(self._fujitsu_device.get_min_heat()):
-                await self._fujitsu_device.async_min_heat_mode_on()
+                await _async_retry_api_call(self._fujitsu_device.async_min_heat_mode_on)
 
         # Poll again soon, to show the new mode
         await self._async_command_done()

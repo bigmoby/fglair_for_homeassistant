@@ -4,8 +4,9 @@ These tests use the real SplitAC of pyfujitsugeneral (no mock) with a fake
 cloud that, like the real one, keeps the values written to the unit.
 """
 
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from datetime import timedelta
+from functools import partial
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -16,8 +17,10 @@ from homeassistant.components.climate import (
     ATTR_SWING_MODE,
     DOMAIN as CLIMATE_DOMAIN,
     FAN_HIGH,
+    PRESET_AWAY,
     PRESET_BOOST,
     PRESET_ECO,
+    PRESET_NONE,
     SERVICE_SET_FAN_MODE,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_PRESET_MODE,
@@ -35,13 +38,16 @@ from homeassistant.const import (
     CONF_USERNAME,
 )
 from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
+from pyfujitsugeneral.exceptions import FGLairGeneralException
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
 
+from custom_components.fglair_heatpump_controller import climate as fglair_climate
 from custom_components.fglair_heatpump_controller.const import (
     CONF_TEMPERATURE_OFFSET,
     CONF_TOKENPATH,
@@ -86,6 +92,8 @@ class FakeCloud:
         self.history: dict[int, list[int]] = {self.props["operation_mode"]["key"]: [6]}
         self.reads = 0
         self.writes: list[tuple[int, Any]] = []
+        self.write_attempts = 0
+        self.failing_attempts: Container[int] = ()
 
     async def get_properties(self, dsn: str) -> list[dict[str, Any]]:
         """Answer a read of all the properties of the unit."""
@@ -104,7 +112,10 @@ class FakeCloud:
         ]
 
     async def set_property(self, key: int, value: Any) -> None:
-        """Keep a written value, as the cloud does."""
+        """Keep a written value, as the cloud does, or fail as it does."""
+        self.write_attempts += 1
+        if self.write_attempts in self.failing_attempts:
+            raise FGLairGeneralException("Timeout fetching datapoints.json")
         self.writes.append((key, value))
         stored = int(float(str(value)))  # the cloud stores integers
         for prop in self.props.values():
@@ -248,3 +259,68 @@ async def test_state_after_commands_in_a_row(
     assert state is not None
     assert (state.state, state.attributes[ATTR_TEMPERATURE]) == (HVACMode.COOL, 19)
     assert state.attributes[ATTR_PRESET_MODE] == PRESET_ECO
+
+
+@pytest.fixture
+def no_retry_delay() -> Iterator[None]:
+    """Retry failed commands without waiting."""
+    with patch.object(
+        fglair_climate,
+        "_async_retry_api_call",
+        partial(fglair_climate._async_retry_api_call, delay=0),
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("no_retry_delay")
+@pytest.mark.parametrize("command", COMMANDS)
+async def test_command_is_retried(
+    hass: HomeAssistant,
+    entity_id: str,
+    cloud: FakeCloud,
+    command: tuple[str, dict[str, Any], str, Any],
+) -> None:
+    """A command that the cloud fails once still goes through."""
+    service, data, attribute, expected = command
+    cloud.failing_attempts = (1,)
+
+    state = await _call(hass, entity_id, service, **data)
+
+    shown = state.state if attribute == "state" else state.attributes.get(attribute)
+    assert shown == expected
+
+
+@pytest.mark.usefixtures("no_retry_delay")
+@pytest.mark.parametrize("command", COMMANDS)
+async def test_failed_command_raises_home_assistant_error(
+    hass: HomeAssistant,
+    entity_id: str,
+    cloud: FakeCloud,
+    command: tuple[str, dict[str, Any], str, Any],
+) -> None:
+    """A command that keeps failing raises the error automations can handle."""
+    service, data, _, _ = command
+    cloud.failing_attempts = range(1, 100)
+
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, entity_id, service, **data)
+    assert cloud.writes == []
+
+
+@pytest.mark.usefixtures("no_retry_delay")
+@pytest.mark.parametrize("failing_attempt", [1, 2, 3])
+@pytest.mark.parametrize("preset", [PRESET_NONE, PRESET_ECO, PRESET_BOOST, PRESET_AWAY])
+async def test_every_write_of_a_preset_is_retried(
+    hass: HomeAssistant,
+    entity_id: str,
+    cloud: FakeCloud,
+    preset: str,
+    failing_attempt: int,
+) -> None:
+    """A preset takes three writes, and the cloud may fail any of them."""
+    cloud.failing_attempts = (failing_attempt,)
+
+    state = await _call(hass, entity_id, SERVICE_SET_PRESET_MODE, preset_mode=preset)
+
+    assert state.attributes[ATTR_PRESET_MODE] == preset
+    assert (len(cloud.writes), cloud.write_attempts) == (3, 4)
